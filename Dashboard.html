@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SALT Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+/* ===================== SETTINGS — fill these in ===================== */
+const CONFIG = {
+  // When this page is served by the Apps Script (the normal setup), leave
+  // these two empty: it talks to the script directly.
+  // Only fill them in if you host this page somewhere else (e.g. GitHub);
+  // anyone who can open the page can then see the key in its code.
+  API_URL: '',
+  ACCESS_KEY: '',
+  // How often to check for new log entries while viewing today.
+  REFRESH_SECONDS: 60,
+  // Default "too far from the property" distance (each viewer can change it).
+  GPS_LIMIT_M: 300,
+  // A visit shorter than this (Service start → Service end) is flagged.
+  SHORT_VISIT_SECONDS: 60
+};
+/* ==================================================================== */
+</script>
+<style>
+:root{
+  --ink:#13202B;--ink2:#3E4F5E;--muted:#5C6C7A;--line:#DDE5EC;--line2:#E8EEF3;--bg:#F3F6F9;--card:#FFFFFF;
+  --navy:#0E2A3D;--navy2:#17394F;--teal:#0B6E79;--teal2:#1FA2B0;
+  --done:#22A06B;--done-bg:#E3F6EC;--done-ink:#11663F;
+  --partial:#E2A200;--partial-bg:#FFF3D6;--partial-ink:#7A5200;
+  --na:#D9452F;--na-bg:#FCE4E0;--na-ink:#9A2617;
+  --arrived:#3D7FE0;--arrived-bg:#E3EEFC;--arrived-ink:#1C4F96;
+  --left:#8494A3;--left-bg:#ECEFF2;--left-ink:#3E4F5E;
+  --refill:#8A5BD6;--refill-bg:#EFE7FB;--refill-ink:#5B2E99;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+h2{font-size:20px;font-family:Inter,sans-serif;font-weight:700}
+.muted{color:var(--muted)}
+header.top{background:var(--navy);color:#fff;padding:14px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;position:sticky;top:0;z-index:1000}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:10px;background:var(--teal2);display:flex;align-items:center;justify-content:center}
+.brand b{font-family:'Space Grotesk',Inter,sans-serif;font-size:22px;display:block;line-height:1.1}
+.brand span{font-size:13px;color:#A9C4D4}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-left:auto}
+.ctl{display:flex;align-items:center;gap:8px;background:var(--navy2);border-radius:10px;padding:0 12px;height:44px;color:#CFE3EE;font-size:14px}
+.ctl select,.ctl input{background:transparent;border:0;color:#fff;outline:none;height:42px}
+.ctl select option{color:#13202B}
+.ctl input[type=number]{width:64px}
+.ctl input[type=search]{width:200px}
+.live{display:flex;align-items:center;gap:8px;font-size:13px;color:#CFE3EE}
+.live i{width:10px;height:10px;border-radius:50%;background:#3DDC97;display:inline-block}
+.live.off i{background:#F2C14E}.live.err i{background:#FF7A66}
+.demo{background:#FFF3D6;color:#5E4100;padding:10px 24px;font-size:14px;font-weight:600}
+.err-banner{background:#FCE4E0;color:#7A1D10;padding:10px 24px;font-size:14px;font-weight:600}
+nav.jump{display:none}
+main{max-width:1400px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:28px}
+.title{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.title h1{font-size:32px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.kpi{padding:16px 18px}
+.kpi .l{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--ink2)}
+.kpi .v{font-family:'Space Grotesk',Inter,sans-serif;font-size:40px;font-weight:700;line-height:1.05;margin-top:4px}
+.kpi .s{font-size:13px;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.sec{display:flex;flex-direction:column;gap:12px}
+.sec-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.cols{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.cols>*{flex:1 1 400px;min-width:0}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:900px}
+th{background:#EEF3F7;text-align:left;font-size:13px;color:var(--ink2);padding:11px 16px}
+td{padding:13px 16px;border-top:1px solid var(--line2);vertical-align:top}
+td small{display:block;font-size:12px;color:var(--muted)}
+td small.warn{color:#9A5B00;font-weight:700}
+.badge{display:inline-block;padding:5px 11px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:5px 10px;border-radius:8px;white-space:nowrap}
+.s-done{background:var(--done-bg);color:var(--done-ink)}.s-partial{background:var(--partial-bg);color:var(--partial-ink)}
+.s-na{background:var(--na-bg);color:var(--na-ink)}.s-arrived{background:var(--arrived-bg);color:var(--arrived-ink)}
+.s-left,.s-other,.s-shift{background:var(--left-bg);color:var(--left-ink)}.s-refill{background:var(--refill-bg);color:var(--refill-ink)}
+.run{padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.run-h{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.run-h b{font-size:17px}
+.bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line2)}
+.bar span{display:block;height:100%}
+details.more{padding:14px 18px}
+details.more summary{cursor:pointer;font-weight:600;color:var(--teal)}
+details.more ul{margin:10px 0 0;padding-left:18px;color:var(--ink2);columns:2;font-size:14px}
+.flag{width:100%;text-align:left;padding:14px 16px;display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.flag:disabled{cursor:default}
+.flag .ic{width:38px;height:38px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.flag b{font-size:16px;display:block}
+.flag div div{font-size:14px;color:var(--ink2)}
+.flag small{font-size:13px;color:var(--muted)}
+.ok-note{padding:18px;color:var(--done-ink);font-weight:600}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{height:44px;padding:0 15px;border-radius:10px;font-size:14px;font-weight:600;border:1px solid #C9D5DF;background:#fff;color:#2B3B48}
+.pill[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff}
+.split{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.feed{flex:999 1 560px;min-width:0;overflow:hidden}
+.row{width:100%;text-align:left;display:flex;flex-wrap:wrap;gap:8px 16px;padding:14px 18px;border:0;border-bottom:1px solid var(--line2);border-left:5px solid transparent;background:#fff;align-items:flex-start}
+.row:hover{background:#F7FAFC}
+.row.sel{background:#EAF6F7;border-left-color:var(--teal2)}
+.row .t{width:78px;flex:none;font-weight:700;font-size:16px;padding-top:3px}
+.row .m{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:5px}
+.row .m .h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row .m .h b{font-size:16px}
+.row .note{font-size:14px;color:#8A2A1E}
+.row .cmt{font-size:14px;font-style:italic}
+.row .c{flex:0 1 260px;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.empty{padding:26px 18px;color:var(--muted)}
+.more-btn{width:100%;height:48px;border:0;background:#F7FAFC;color:var(--teal);font-weight:700}
+aside.detail{flex:1 1 420px;min-width:0;overflow:hidden;position:sticky;top:86px;max-height:calc(100vh - 100px);overflow-y:auto}
+.d-close{display:none}
+#dmap{height:300px;background:#E9EEF1}
+.dist{margin:12px 16px 0;padding:8px 12px;border-radius:10px;font-weight:700;color:#fff;display:inline-block}
+.dbody{padding:16px 18px 22px;display:flex;flex-direction:column;gap:16px}
+.dbody .lbl{font-size:12px;font-weight:700;color:var(--ink2);letter-spacing:.02em;text-transform:uppercase;margin-bottom:5px}
+.times{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.times div{background:var(--bg);border-radius:10px;padding:9px 11px}
+.times b{display:block;font-size:15px}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.photos a{display:block;border-radius:10px;overflow:hidden;background:#CBD7DF;aspect-ratio:4/3}
+.photos img{width:100%;height:100%;object-fit:cover;display:block}
+.nophoto{height:84px;border-radius:10px;border:2px dashed #C9D5DF;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
+.cbox{font-size:15px;padding:12px 14px;border-radius:10px;background:var(--bg);white-space:pre-wrap}
+.cbox.none{color:var(--muted);font-style:italic}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}
+.kv span{color:var(--muted)}
+#omap{height:460px;border-radius:14px;overflow:hidden}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;font-weight:600;color:var(--ink2)}
+.legend span{display:flex;align-items:center;gap:6px}
+.placeholder{padding:40px 18px;text-align:center;color:var(--muted)}
+@media (max-width:900px){
+  header.top{padding:12px 14px;position:static}
+  .controls{margin-left:0;width:100%}
+  .ctl input[type=search]{width:100%}
+  .ctl.search{flex:1 1 100%}
+  main{padding:14px;gap:22px}
+  .title h1{font-size:26px}
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .kpi{padding:10px 10px}.kpi .v{font-size:28px}.kpi .s{display:none}.kpi .l{font-size:12px;gap:6px}
+  nav.jump{display:flex;gap:6px;overflow-x:auto;position:sticky;top:0;z-index:900;background:var(--bg);padding:8px 14px;border-bottom:1px solid var(--line)}
+  nav.jump a{flex:none;text-decoration:none;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:999px;padding:10px 14px;font-weight:600;font-size:14px}
+  .row .c{justify-content:flex-start}
+  .row .t{width:auto}
+  aside.detail{display:none;position:fixed;inset:0;top:0;max-height:none;border-radius:0;z-index:2000;border:0}
+  aside.detail.open{display:block}
+  .d-close{display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;border:0;width:100%;height:56px;padding:0 14px;font-weight:700;font-size:16px}
+  #dmap{height:260px}
+  #omap{height:340px}
+  details.more ul{columns:1}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="logo"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 4.9l14.2 14.2M2 12h20M4.9 19.1L19.1 4.9"/></svg></div>
+    <div><b>SALT Log</b><span>East-West · salt season</span></div>
+  </div>
+  <div class="controls">
+    <label class="ctl">Day <select id="day" aria-label="Day"></select></label>
+    <label class="ctl">GPS limit <input id="limit" type="number" min="25" max="5000" step="25" aria-label="GPS limit in metres"> m</label>
+    <label class="ctl search"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A9C4D4" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search stop, driver, run, comment…" aria-label="Search"></label>
+    <div class="live" id="live"><i></i><span id="liveText">Loading…</span></div>
+  </div>
+</header>
+<div id="banner"></div>
+<nav class="jump" aria-label="Jump to section">
+  <a href="#s-attention">Attention</a><a href="#s-activity">Activity</a><a href="#s-shifts">Shifts</a><a href="#s-runs">Runs</a><a href="#s-map">Map</a>
+</nav>
+<main>
+  <div class="title"><h1 id="dayTitle">Loading…</h1><p class="muted" id="daySub" style="margin:0"></p></div>
+  <section class="kpis" id="kpis" aria-label="Totals"></section>
+
+  <div class="cols">
+    <section class="sec" id="s-attention" aria-label="Needs attention"><h2>Needs attention</h2><div id="flags" class="sec"></div></section>
+    <section class="sec" id="s-runs" aria-label="Runs"><h2>Runs</h2><div id="runs" class="sec"></div></section>
+  </div>
+
+  <section class="sec" id="s-activity" aria-label="Activity">
+    <div class="sec-h">
+      <div><h2>Activity</h2><p class="muted" style="margin:4px 0 0">Newest first. Click an entry for its map, photos, comment and times.</p></div>
+      <div class="pills" id="filters" role="group" aria-label="Filter by status"></div>
+    </div>
+    <div class="split">
+      <div class="card feed" id="feed"></div>
+      <aside class="card detail" id="detail" aria-label="Selected entry">
+        <button class="d-close" id="dclose" type="button"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>Back to activity</button>
+        <div id="dmap" role="img" aria-label="Map of the selected entry"></div>
+        <div id="dcontent"><div class="placeholder">Select an entry to see it here.</div></div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec" id="s-shifts" aria-label="Driver shifts">
+    <div class="sec-h"><h2>Driver shifts</h2><p class="muted" style="margin:0">From Sign in, Shift start, Shift end and Sign out in the route app</p></div>
+    <div class="card tablewrap" id="shifts"></div>
+  </section>
+
+  <section class="sec" id="s-map" aria-label="Map of the day">
+    <div class="sec-h"><h2>Map of the day</h2>
+      <div class="legend"><span><i class="dot" style="background:var(--navy)"></i>Property</span><span><i class="dot" style="background:var(--done)"></i>Completed</span><span><i class="dot" style="background:var(--partial)"></i>Partial</span><span><i class="dot" style="background:var(--na)"></i>Not attempted</span><span><i class="dot" style="background:var(--arrived)"></i>Arrived / left</span></div>
+    </div>
+    <div class="card"><div id="omap"></div></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- sample data (used only while API_URL is empty) ---------- */
+  const P_CLOSE = { lat: 43.63756, lng: -79.43419 }, P_ELM = { lat: 43.639037, lng: -79.430603 };
+  const DEMO = {
+    ok: true, demo: true, updated: new Date().toISOString(), today: '2026-11-30',
+    days: ['2026-11-30 (Mon)', '2026-11-29 (Sun)', '2026-11-28 (Sat)', '2026-11-27 (Fri)'], day: '2026-11-29 (Sun)',
+    runs: [
+      { name: 'SALT CORKTOWN/AVE RD (208 / 232) 2026-27', stops: 34 }, { name: 'SALT DORSET PARK (234) 2026-27', stops: 17 },
+      { name: 'SALT EAST END (155 / 206) 2026-27', stops: 38 }, { name: 'SALT ETOBICOKE SOUTH (170) 2026-27', stops: 14 },
+      { name: 'SALT KUBOTA LIBERTY (197) 2026-27', stops: null }, { name: 'SALT THORNCLIFFE (216) 2026-27', stops: null }
+    ],
+    entries: [
+      d(2, 'Test', '11/29/2026 9:05:16', 'Not Attempted', 'SALT KUBOTA LIBERTY (197) 2026-27', '4', '119 Close Ave', '119 Close Ave, Toronto, ON M6K 1H6', { signIn: '8:46:55 AM (no GPS)', serviceStart: '📍 9:05:10 AM', serviceEnd: '📍 9:05:16 AM', lat: 43.640167, lng: -79.421734, accuracy: 16, distance: 1068, notDone: 'Parking, Entrance(s), Sidewalk/Walkway', propertyLocation: P_CLOSE }),
+      d(3, 'Test', '11/29/2026 9:07:16', 'Not Attempted', 'SALT KUBOTA LIBERTY (197) 2026-27', '5', '12 Elm Grove Ave', '12 Elm Grove Ave, Toronto, ON M6K 2J2', { signIn: '9:05:23 AM (no GPS)', serviceStart: '📍 9:06:38 AM', serviceEnd: '📍 9:07:15 AM', lat: 43.64015, lng: -79.421678, accuracy: 17, distance: 758, notDone: 'Front sidewalk, walkway, and entrance; Plow and deice both driveways; Plow and deice both rear parking', propertyLocation: P_ELM }),
+      d(4, 'Test', '11/29/2026 9:14:38', 'Arrived', 'SALT KUBOTA LIBERTY (197) 2026-27', '4', '119 Close Ave', '119 Close Ave, Toronto, ON M6K 1H6', { signIn: '9:10:08 AM (no GPS)', lat: 43.63756, lng: -79.43419, accuracy: 10, distance: 49, propertyLocation: P_CLOSE }),
+      d(5, 'Test', '11/29/2026 9:26:26', 'Arrived', 'SALT KUBOTA LIBERTY (197) 2026-27', '5', '12 Elm Grove Ave', '12 Elm Grove Ave, Toronto, ON M6K 2J2', { lat: 43.639037, lng: -79.430603, accuracy: 10, distance: 29, propertyLocation: P_ELM }),
+      d(6, 'Test', '11/29/2026 9:26:26', 'Left site', 'SALT KUBOTA LIBERTY (197) 2026-27', '4', '119 Close Ave', '119 Close Ave, Toronto, ON M6K 1H6', { lat: 43.639037, lng: -79.430603, accuracy: 10, distance: 366, propertyLocation: P_CLOSE }),
+      d(7, 'Test', '11/29/2026 9:31:02', 'Completed', 'SALT KUBOTA LIBERTY (197) 2026-27', '5', '12 Elm Grove Ave', '12 Elm Grove Ave, Toronto, ON M6K 2J2', { serviceStart: '📍 9:27:10 AM', serviceEnd: '📍 9:31:00 AM', lat: 43.63912, lng: -79.43051, accuracy: 8, distance: 22, workDone: 'Front sidewalk, walkway, and entrance; Plow and deice both driveways', materials: 'Salt — 2 bags', comments: 'SAMPLE: rear lot blocked by parked cars, came back later.', propertyLocation: P_ELM }),
+      d(8, 'Test', '11/29/2026 9:44:32', 'Not Attempted', 'SALT KUBOTA LIBERTY (197) 2026-27', '1', 'Exhibition', 'Exhibition Place, Toronto, ON', { serviceStart: '📍 9:44:08 AM', serviceEnd: '📍 9:44:32 AM', lat: 43.63912, lng: -79.43051, distance: 1759, notDone: 'Plow; Salt' }),
+      d(9, 'AAA (Test)', '11/29/2026 19:59:40', 'Not Attempted', 'SALT CORKTOWN/AVE RD (208 / 232) 2026-27', '1', '777 Victoria Park Ave', '777 Victoria Park Ave, Toronto, ON', { serviceStart: '📍 7:59:35 PM', serviceEnd: '📍 7:59:40 PM', lat: 43.6401, lng: -79.4217, distance: 10737, notDone: 'Sidewalk + As Per Map' })
+    ]
+  };
+  function d(row, driver, doneTime, status, run, stop, property, address, extra) {
+    return Object.assign({ row, id: 'demo' + row, driver, doneTime, status, run, stop, property, address, helpers: '', truck: '', signIn: '', signOut: '', shiftStart: '', shiftEnd: '', shiftLength: '', serviceStart: '', serviceEnd: '', lat: null, lng: null, accuracy: null, distance: null, photo: '', workDone: '', notDone: '', materials: '', comments: '', propertyLocation: null }, extra);
+  }
+
+  /* ---------- helpers ---------- */
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('saltlog:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('saltlog:' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
+  };
+  const STATUS = {
+    'completed': ['done', 'Completed'], 'partially done': ['partial', 'Partially done'], 'not attempted': ['na', 'Not attempted'],
+    'arrived': ['arrived', 'Arrived'], 'left site': ['left', 'Left site'], 'salt refill': ['refill', 'Salt refill'],
+    'refill undone': ['refill', 'Refill undone'], 'shift started': ['shift', 'Shift started']
+  };
+  const COLOR = { done: '#22A06B', partial: '#E2A200', na: '#D9452F', arrived: '#3D7FE0', left: '#8494A3', refill: '#8A5BD6', shift: '#8494A3', other: '#8494A3' };
+  const statusOf = (s) => STATUS[String(s).toLowerCase().trim()] || ['other', s || '—'];
+  const shortRun = (r) => String(r || '').replace(/^SALT\s+/i, '').replace(/\s+\d{4}-\d{2}$/, '').trim();
+  const cleanT = (s) => String(s || '').replace(/📍/g, '').trim();
+  function secsOf(s) {
+    const m = cleanT(s).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+    if (!m) return null;
+    let h = +m[1]; const ap = (m[4] || '').toUpperCase();
+    if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0;
+    return h * 3600 + (+m[2]) * 60 + (+(m[3] || 0));
+  }
+  function clock(s) {
+    const x = secsOf(s); if (x == null) return cleanT(s) || '—';
+    let h = Math.floor(x / 3600); const mm = String(Math.floor(x / 60) % 60).padStart(2, '0');
+    const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return `${h}:${mm} ${ap}`;
+  }
+  const noGps = (s) => /no gps/i.test(s || '');
+  const fmtDur = (sec) => sec == null ? '—' : sec < 60 ? `${sec} sec` : sec < 3600 ? `${Math.floor(sec / 60)} min ${sec % 60 ? (sec % 60) + ' s' : ''}`.trim() : `${Math.floor(sec / 3600)} h ${Math.floor(sec / 60) % 60} min`;
+  const fmtM = (m) => m == null ? '—' : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+  function photoUrls(v) {
+    return String(v || '').split(/[\s,]+/).filter((u) => /^https?:\/\//i.test(u)).map((u) => {
+      const id = (u.match(/\/d\/([\w-]{20,})/) || u.match(/[?&]id=([\w-]{20,})/) || [])[1];
+      return { href: u, src: id ? `https://drive.google.com/thumbnail?id=${id}&sz=w1000` : u };
+    });
+  }
+  function dayLabel(tab) {
+    const m = String(tab || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return tab || '—';
+    return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' });
+  }
+
+  /* ---------- state ---------- */
+  const S = { data: null, entries: [], day: store.get('day', ''), limit: store.get('limit', CONFIG.GPS_LIMIT_M), filter: 'all', q: '', sel: null, showAll: false, timer: null };
+  $('limit').value = S.limit;
+
+  /* ---------- loading ---------- */
+  // Served by the Apps Script itself → ask it directly; otherwise use API_URL; otherwise sample data.
+  const viaScript = typeof google !== 'undefined' && google.script && google.script.run;
+  const live = () => viaScript || !!CONFIG.API_URL;
+  async function load(quiet) {
+    if (!live()) { setData(JSON.parse(JSON.stringify(DEMO))); return; }
+    setLive('Updating…', '');
+    try {
+      let data;
+      if (viaScript) {
+        data = await new Promise((resolve, reject) => google.script.run.withSuccessHandler(resolve).withFailureHandler(reject).getData(S.day || ''));
+      } else {
+        const url = `${CONFIG.API_URL}?key=${encodeURIComponent(CONFIG.ACCESS_KEY)}&day=${encodeURIComponent(S.day || '')}&t=${Date.now()}`;
+        const res = await fetch(url, { redirect: 'follow' });
+        data = await res.json();
+      }
+      if (data.error) throw new Error(data.error === 'unauthorized' ? 'The access key doesn’t match the Apps Script.' : data.error);
+      $('banner').innerHTML = '';
+      setData(data);
+    } catch (err) {
+      setLive('Not connected', 'err');
+      $('banner').innerHTML = `<div class="err-banner">Couldn’t load the log: ${esc(err.message || err)}${S.data ? ' Showing the last data loaded.' : ''}</div>`;
+      if (!quiet && !S.data) $('dayTitle').textContent = 'Not connected';
+    }
+  }
+  function setData(data) {
+    S.data = data;
+    S.day = data.day;
+    S.entries = (data.entries || []).map(norm).sort((a, b) => b.row - a.row);
+    if (S.sel != null && !S.entries.some((e) => e.key === S.sel)) S.sel = null;
+    if (S.sel == null && S.entries.length && window.innerWidth > 900) S.sel = S.entries[0].key;
+    $('day').innerHTML = (data.days || []).map((t) => `<option value="${esc(t)}"${t === data.day ? ' selected' : ''}>${esc(t)}${String(t).indexOf(data.today) === 0 ? ' · today' : ''}</option>`).join('');
+    const isToday = String(data.day || '').indexOf(data.today) === 0;
+    setLive(data.demo ? 'Sample data' : `${isToday ? 'Live' : 'Past day'} · updated ${new Date(data.updated).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })}`, data.demo ? 'off' : (isToday ? '' : 'off'));
+    if (data.demo) $('banner').innerHTML = '<div class="demo">Sample data — this page isn’t connected to the SALT Completion Log yet. Follow the README to put it in Apps Script.</div>';
+    clearInterval(S.timer);
+    if (!data.demo && isToday && CONFIG.REFRESH_SECONDS > 0) S.timer = setInterval(() => load(true), CONFIG.REFRESH_SECONDS * 1000);
+    render();
+  }
+  function setLive(text, cls) { $('liveText').textContent = text; $('live').className = 'live ' + (cls || ''); }
+
+  function norm(e) {
+    const [k, label] = statusOf(e.status);
+    const ss = secsOf(e.serviceStart), se = secsOf(e.serviceEnd);
+    const onSite = ss != null && se != null && se >= ss ? se - ss : null;
+    return Object.assign({}, e, {
+      key: e.id || 'r' + e.row, sk: k, label, runShort: shortRun(e.run),
+      time: clock(String(e.doneTime || '').split(' ').slice(1).join(' ') || e.doneTime),
+      stopLabel: [e.stop ? '#' + e.stop : '', e.property || e.address].filter(Boolean).join(' · ') || '(no stop)',
+      onSite, photos: photoUrls(e.photo),
+      hasGps: e.lat != null && e.lng != null
+    });
+  }
+  const far = (e) => e.distance != null && e.distance > S.limit;
+  const short = (e) => e.onSite != null && e.onSite < CONFIG.SHORT_VISIT_SECONDS && ['done', 'partial', 'na'].includes(e.sk);
+
+  /* ---------- render ---------- */
+  function render() {
+    const E = S.entries;
+    $('dayTitle').textContent = dayLabel(S.day);
+    const drivers = new Set(E.map((e) => e.driver).filter(Boolean));
+    $('daySub').textContent = `${S.day || ''} · ${drivers.size} driver${drivers.size === 1 ? '' : 's'} · ${E.length} entr${E.length === 1 ? 'y' : 'ies'}`;
+    renderKpis(E); renderFlags(E); renderRuns(E); renderFilters(); renderFeed(); renderDetail(); renderShifts(E); renderOverview(E);
+  }
+
+  function renderKpis(E) {
+    const c = (k) => E.filter((e) => e.sk === k).length;
+    const props = new Set(E.filter((e) => e.property || e.address).map((e) => (e.property || e.address).toLowerCase())).size;
+    const items = [
+      ['Completed', c('done'), 'stops finished', COLOR.done], ['Partially done', c('partial'), 'follow up before close', COLOR.partial],
+      ['Not attempted', c('na'), 'check the reasons', COLOR.na], ['Salt refills', E.filter((e) => /^salt refill$/i.test(e.status)).length, 'loads', COLOR.refill],
+      ['Properties visited', props, 'unique addresses', COLOR.arrived], ['GPS flags', E.filter(far).length, `over ${S.limit} m away`, '#9A2617']
+    ];
+    $('kpis').innerHTML = items.map(([l, v, s, col]) => `<div class="card kpi"><div class="l"><i class="dot" style="background:${col}"></i>${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('');
+  }
+
+  function shiftsOf(E) {
+    const by = {};
+    [...E].sort((a, b) => a.row - b.row).forEach((e) => {
+      const k = e.driver || '(no name)';
+      const s = by[k] || (by[k] = { driver: k, runs: new Set(), stops: new Set(), onSite: 0, signIn: '', signOut: '', shiftStart: '', shiftEnd: '', shiftLength: '' });
+      if (e.runShort) s.runs.add(e.runShort);
+      if (e.stop && ['done', 'partial', 'na', 'arrived', 'left'].includes(e.sk)) s.stops.add(e.runShort + '#' + e.stop);
+      if (e.onSite) s.onSite += e.onSite;
+      if (e.signIn && !s.signIn) s.signIn = e.signIn;
+      if (e.shiftStart && !s.shiftStart) s.shiftStart = e.shiftStart;
+      if (e.shiftEnd) s.shiftEnd = e.shiftEnd;
+      if (e.signOut) s.signOut = e.signOut;
+      if (e.shiftLength) s.shiftLength = e.shiftLength;
+    });
+    return Object.values(by).map((s) => {
+      let st = ['No sign-in logged', 's-na'];
+      if (s.signOut) st = ['Signed out', 's-left'];
+      else if (s.shiftEnd) st = ['Shift ended', 's-left'];
+      else if (s.shiftStart) st = ['On shift', 's-done'];
+      else if (s.signIn) st = ['Signed in, shift not started', 's-partial'];
+      return Object.assign(s, { status: st[0], cls: st[1] });
+    });
+  }
+
+  function renderShifts(E) {
+    const rows = shiftsOf(E);
+    if (!rows.length) { $('shifts').innerHTML = '<div class="empty">No drivers have logged anything on this day.</div>'; return; }
+    const cell = (v) => v ? `${esc(clock(v))}${noGps(v) ? '<small class="warn">no GPS</small>' : ''}` : '—';
+    $('shifts').innerHTML = `<table><thead><tr><th>Driver</th><th>Sign in</th><th>Shift start</th><th>Shift end</th><th>Sign out</th><th>Shift length</th><th>Stops · time on site</th><th>Status</th></tr></thead><tbody>${rows.map((s) => `<tr>
+      <td><b>${esc(s.driver)}</b><small>${esc([...s.runs].join(', '))}</small></td>
+      <td>${cell(s.signIn)}</td><td>${cell(s.shiftStart)}</td><td>${cell(s.shiftEnd)}</td><td>${cell(s.signOut)}</td>
+      <td><b>${esc(s.shiftLength || '—')}</b></td>
+      <td>${s.stops.size} stop${s.stops.size === 1 ? '' : 's'} · ${fmtDur(s.onSite || null)}</td>
+      <td><span class="badge ${s.cls}">${esc(s.status)}</span></td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function renderRuns(E) {
+    const byRun = {};
+    [...E].sort((a, b) => a.row - b.row).forEach((e) => {
+      if (!e.runShort || !e.stop) return;
+      const r = byRun[e.runShort] || (byRun[e.runShort] = { stops: {}, last: null, drivers: new Set() });
+      const st = r.stops[e.stop] || (r.stops[e.stop] = { outcome: null, visited: false });
+      if (['done', 'partial', 'na'].includes(e.sk)) st.outcome = e.sk;
+      if (['arrived', 'left'].includes(e.sk)) st.visited = true;
+      r.last = e; if (e.driver) r.drivers.add(e.driver);
+    });
+    const known = {}; (S.data.runs || []).forEach((r) => { known[shortRun(r.name)] = r.stops; });
+    const active = Object.keys(byRun).sort();
+    const cards = active.map((name) => {
+      const r = byRun[name], vals = Object.values(r.stops);
+      const n = (k) => vals.filter((v) => v.outcome === k).length;
+      const done = n('done'), part = n('partial'), na = n('na'), vis = vals.filter((v) => !v.outcome && v.visited).length;
+      const total = Math.max(known[name] || 0, vals.length);
+      const pct = (x) => total ? (x / total * 100).toFixed(1) : 0;
+      const badge = total && done === total ? ['Complete', 's-done'] : ['In progress', 's-arrived'];
+      return `<div class="card run"><div class="run-h"><div><b>${esc(name)}</b><div class="muted" style="font-size:14px">${esc([...r.drivers].join(', '))} · last update ${esc(r.last.time)}</div></div><span class="badge ${badge[1]}">${known[name] ? `${done} of ${known[name]} done` : badge[0]}</span></div>
+        <div class="bar" aria-hidden="true"><span style="width:${pct(done)}%;background:${COLOR.done}"></span><span style="width:${pct(part)}%;background:${COLOR.partial}"></span><span style="width:${pct(na)}%;background:${COLOR.na}"></span><span style="width:${pct(vis)}%;background:${COLOR.arrived}"></span></div>
+        <div style="font-size:14px;color:var(--ink2)">${done} completed · ${part} partial · ${na} not attempted · ${vis} visited, no result yet${known[name] ? ` · ${Math.max(0, known[name] - vals.length)} not started` : ''}</div></div>`;
+    });
+    const idle = Object.keys(known).filter((n) => !byRun[n]);
+    if (idle.length) cards.push(`<details class="card more"><summary>${idle.length} run${idle.length === 1 ? '' : 's'} with no entries on this day</summary><ul>${idle.map((n) => `<li>${esc(n)}${known[n] ? ` · ${known[n]} stops` : ''}</li>`).join('')}</ul></details>`);
+    $('runs').innerHTML = cards.join('') || '<div class="card empty">No runs found.</div>';
+  }
+
+  function renderFlags(E) {
+    const out = [];
+    const icon = (bg, c) => `<span class="ic" style="background:${bg};color:${c}"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9.5"/></svg></span>`;
+    const RED = icon('#FCE4E0', '#9A2617'), AMB = icon('#FFF3D6', '#7A5200'), GRY = icon('#ECEFF2', '#3E4F5E');
+    E.filter(far).sort((a, b) => b.distance - a.distance).forEach((e) => out.push({ k: e.key, i: RED, t: `${fmtM(e.distance)} from ${e.property || e.address || 'the property'}`, d: `Logged “${e.label}” outside the ${S.limit} m zone.`, w: `${e.runShort} · ${e.driver} · ${e.time}` }));
+    E.filter((e) => e.sk === 'na' && !far(e)).forEach((e) => out.push({ k: e.key, i: RED, t: `${e.property || e.address || 'Stop'} not attempted`, d: e.notDone ? `Not done: ${e.notDone}` : 'No reason given.', w: `${e.runShort} · ${e.driver} · ${e.time}` }));
+    E.filter((e) => e.sk === 'partial').forEach((e) => out.push({ k: e.key, i: AMB, t: `${e.property || 'Stop'} partially done`, d: e.notDone ? `Not done: ${e.notDone}` : 'Follow up before close.', w: `${e.runShort} · ${e.driver} · ${e.time}` }));
+    const sh = E.filter(short);
+    if (sh.length) out.push({ k: sh[0].key, i: AMB, t: `${sh.length} very short visit${sh.length === 1 ? '' : 's'}`, d: `Service start → end under ${CONFIG.SHORT_VISIT_SECONDS} seconds — test taps or skipped work?`, w: [...new Set(sh.map((e) => e.runShort))].join(', ') });
+    shiftsOf(E).filter((s) => !s.shiftStart && s.stops.size).forEach((s) => out.push({ k: null, i: AMB, t: `${s.driver}: shift never started`, d: s.signIn ? `Signed in at ${clock(s.signIn)}${noGps(s.signIn) ? ' without GPS' : ''}, then logged stops with no Shift start.` : 'Logged stops without signing in or starting a shift.', w: [...s.runs].join(', ') }));
+    const noPh = E.filter((e) => e.sk === 'done' && !e.photos.length);
+    if (noPh.length) out.push({ k: noPh[0].key, i: GRY, t: `${noPh.length} completed stop${noPh.length === 1 ? '' : 's'} without a photo`, d: 'Photos help settle billing questions later.', w: 'All runs' });
+    if (!out.length) { $('flags').innerHTML = '<div class="card ok-note">Nothing needs attention on this day.</div>'; return; }
+    const shown = out.slice(0, 8);
+    $('flags').innerHTML = shown.map((f) => `<button type="button" class="flag" ${f.k ? `data-key="${esc(f.k)}"` : 'disabled'}>${f.i}<div><b>${esc(f.t)}</b><div>${esc(f.d)}</div><small>${esc(f.w)}</small></div></button>`).join('') + (out.length > 8 ? `<div class="muted" style="font-size:14px">+ ${out.length - 8} more — use the Activity filters below.</div>` : '');
+  }
+
+  const FILTERS = [['all', 'All'], ['na', 'Not attempted'], ['partial', 'Partial'], ['done', 'Completed'], ['visit', 'Arrived / left'], ['gps', 'GPS flags'], ['media', 'Has photo / comment']];
+  function renderFilters() {
+    $('filters').innerHTML = FILTERS.map(([k, l]) => `<button type="button" class="pill" data-f="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('');
+  }
+  function visible() {
+    const q = S.q.toLowerCase();
+    return S.entries.filter((e) => {
+      const f = S.filter;
+      if (f === 'gps' && !far(e)) return false;
+      if (f === 'visit' && !['arrived', 'left'].includes(e.sk)) return false;
+      if (f === 'media' && !(e.photos.length || e.comments)) return false;
+      if (['na', 'partial', 'done'].includes(f) && e.sk !== f) return false;
+      if (q && ![e.driver, e.runShort, e.stop, e.property, e.address, e.comments, e.notDone, e.workDone, e.status].join(' ').toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }
+  function renderFeed() {
+    const list = visible(), max = S.showAll ? list.length : 60;
+    if (!list.length) { $('feed').innerHTML = `<div class="empty">${S.entries.length ? 'No entries match this filter.' : 'No log entries on this day yet.'}</div>`; return; }
+    $('feed').innerHTML = list.slice(0, max).map((e) => {
+      const chips = [];
+      if (e.onSite != null) chips.push(`<span class="chip ${short(e) ? 's-partial' : 's-left'}">${fmtDur(e.onSite)} on site</span>`);
+      if (e.distance != null) chips.push(`<span class="chip ${far(e) ? 's-na' : 's-done'}">${far(e) ? fmtM(e.distance) + ' away' : 'GPS ok'}</span>`);
+      else if (!e.hasGps) chips.push('<span class="chip s-left">No GPS</span>');
+      chips.push(`<span class="chip ${e.photos.length ? 's-arrived' : 's-left'}">${e.photos.length ? `${e.photos.length} photo${e.photos.length > 1 ? 's' : ''}` : 'No photo'}</span>`);
+      return `<button type="button" class="row${S.sel === e.key ? ' sel' : ''}" data-key="${esc(e.key)}">
+        <div class="t">${esc(e.time)}</div>
+        <div class="m"><div class="h"><span class="badge s-${e.sk}">${esc(e.label)}</span><b>${esc(e.stopLabel)}</b></div>
+          <div class="muted" style="font-size:14px">${esc(e.runShort)} · ${esc(e.driver)}${e.helpers ? ' + ' + esc(e.helpers) : ''}</div>
+          ${e.notDone && e.sk !== 'done' ? `<div class="note">Not done: ${esc(e.notDone)}</div>` : ''}
+          ${e.comments ? `<div class="cmt">“${esc(e.comments)}”</div>` : ''}</div>
+        <div class="c">${chips.join('')}</div></button>`;
+    }).join('') + (list.length > max ? `<button type="button" class="more-btn" id="showAll">Show all ${list.length} entries</button>` : '');
+  }
+
+  /* ---------- detail + maps ---------- */
+  let dmap = null, dlayer = null, omap = null, olayer = null;
+  const tiles = () => L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' });
+  function renderDetail() {
+    const e = S.entries.find((x) => x.key === S.sel);
+    if (!e) { $('dcontent').innerHTML = '<div class="placeholder">Select an entry to see it here.</div>'; drawDetailMap(null); return; }
+    const isFar = far(e);
+    const photos = e.photos.length ? `<div class="photos">${e.photos.map((p, i) => `<a href="${esc(p.href)}" target="_blank" rel="noopener noreferrer"><img src="${esc(p.src)}" alt="Site photo ${i + 1} for ${esc(e.stopLabel)}" loading="lazy"></a>`).join('')}</div>` : '<div class="nophoto">No photo on this entry</div>';
+    $('dcontent').innerHTML = `
+      ${e.distance != null ? `<div class="dist" style="background:${isFar ? '#D9452F' : '#11663F'}">${isFar ? `${fmtM(e.distance)} from the property` : `Within ${S.limit} m · ${fmtM(e.distance)} away`}${e.accuracy != null ? ` · GPS ±${Math.round(e.accuracy)} m` : ''}</div>` : ''}
+      <div class="dbody">
+        <div><span class="badge s-${e.sk}">${esc(e.label)}</span>
+          <div style="font-size:21px;font-weight:700;margin-top:8px">${esc(e.stopLabel)}</div>
+          <div class="muted" style="font-size:14px">${esc(e.address)}</div>
+          <div class="muted" style="font-size:14px;margin-top:2px">${esc(e.runShort)} · ${esc(e.driver)}${e.helpers ? ' + ' + esc(e.helpers) : ''}${e.truck && e.truck !== '0' ? ' · Truck ' + esc(e.truck) : ''} · logged ${esc(e.time)}</div></div>
+        <div><div class="lbl">Times</div><div class="times">
+          <div><span class="muted" style="font-size:12px">Service start</span><b>${esc(clock(e.serviceStart))}</b></div>
+          <div><span class="muted" style="font-size:12px">Service end</span><b>${esc(clock(e.serviceEnd))}</b></div>
+          <div><span class="muted" style="font-size:12px">On site</span><b style="color:${short(e) ? '#9A5B00' : 'inherit'}">${fmtDur(e.onSite)}</b></div></div></div>
+        <div><div class="lbl">Work</div><div class="kv">
+          <span>Done</span><div style="color:var(--done-ink)">${esc(e.workDone || '—')}</div>
+          <span>Not done</span><div style="color:var(--na-ink)">${esc(e.notDone || '—')}</div>
+          <span>Materials</span><div>${esc(e.materials || '—')}</div></div></div>
+        <div><div class="lbl">Photos</div>${photos}</div>
+        <div><div class="lbl">Driver comment</div><div class="cbox${e.comments ? '' : ' none'}">${esc(e.comments || 'No comment left.')}</div></div>
+        ${(e.signIn || e.shiftStart || e.shiftEnd || e.signOut) ? `<div><div class="lbl">Shift taps on this entry</div><div class="kv">
+          ${e.signIn ? `<span>Sign in</span><div>${esc(cleanT(e.signIn))}</div>` : ''}${e.shiftStart ? `<span>Shift start</span><div>${esc(cleanT(e.shiftStart))}</div>` : ''}
+          ${e.shiftEnd ? `<span>Shift end</span><div>${esc(cleanT(e.shiftEnd))}</div>` : ''}${e.signOut ? `<span>Sign out</span><div>${esc(cleanT(e.signOut))}</div>` : ''}</div></div>` : ''}
+        <div class="muted" style="font-size:12px">Sheet row ${esc(e.row)}${e.id ? ' · Entry ' + esc(e.id) : ''}</div>
+      </div>`;
+    drawDetailMap(e);
+  }
+  function drawDetailMap(e) {
+    if (typeof L === 'undefined') { $('dmap').innerHTML = '<div class="placeholder">Map couldn’t load (no internet?).</div>'; return; }
+    if (!dmap) { dmap = L.map('dmap', { zoomControl: true, attributionControl: true }); tiles().addTo(dmap); dlayer = L.layerGroup().addTo(dmap); dmap.setView([43.6532, -79.3832], 11); }
+    dlayer.clearLayers();
+    if (!e) return;
+    const pts = [], prop = e.propertyLocation, isFar = far(e), col = isFar ? '#D9452F' : '#22A06B';
+    let zone = null;
+    if (prop) {
+      zone = L.circle([prop.lat, prop.lng], { radius: S.limit, color: '#1FA2B0', weight: 1.5, dashArray: '5 4', fillOpacity: 0.08 }).addTo(dlayer);
+      L.circleMarker([prop.lat, prop.lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#0E2A3D', fillOpacity: 1 }).bindTooltip('Property: ' + (e.property || e.address)).addTo(dlayer);
+      pts.push([prop.lat, prop.lng]);
+    }
+    if (e.hasGps) {
+      if (prop) L.polyline([[prop.lat, prop.lng], [e.lat, e.lng]], { color: col, weight: 3, dashArray: '7 6' }).addTo(dlayer);
+      if (e.accuracy) L.circle([e.lat, e.lng], { radius: e.accuracy, color: col, weight: 0, fillOpacity: 0.15 }).addTo(dlayer);
+      L.circleMarker([e.lat, e.lng], { radius: 9, color: '#fff', weight: 3, fillColor: col, fillOpacity: 1 }).bindTooltip(`Driver logged here · ${e.time}`).addTo(dlayer);
+      pts.push([e.lat, e.lng]);
+    }
+    setTimeout(() => {
+      dmap.invalidateSize();
+      if (zone) { const b = zone.getBounds(); pts.forEach((p) => b.extend(p)); dmap.fitBounds(b, { padding: [24, 24], maxZoom: 18 }); }
+      else if (pts.length) dmap.setView(pts[0], 17);
+    }, 30);
+  }
+  function renderOverview(E) {
+    if (typeof L === 'undefined') { $('omap').innerHTML = '<div class="placeholder">Map couldn’t load (no internet?).</div>'; return; }
+    if (!omap) { omap = L.map('omap'); tiles().addTo(omap); olayer = L.layerGroup().addTo(omap); omap.setView([43.6532, -79.3832], 11); }
+    olayer.clearLayers();
+    const pts = [], seen = {};
+    E.forEach((e) => {
+      const p = e.propertyLocation;
+      if (p && !seen[e.address]) { seen[e.address] = 1; L.circleMarker([p.lat, p.lng], { radius: 7, color: '#fff', weight: 2, fillColor: '#0E2A3D', fillOpacity: 1 }).bindTooltip(esc(e.property || e.address)).addTo(olayer); pts.push([p.lat, p.lng]); }
+      if (e.hasGps && e.sk !== 'shift') {
+        const m = L.circleMarker([e.lat, e.lng], { radius: 6, color: '#fff', weight: 2, fillColor: COLOR[e.sk] || COLOR.other, fillOpacity: 0.95 })
+          .bindTooltip(`${esc(e.time)} · ${esc(e.label)} · ${esc(e.stopLabel)}`).addTo(olayer);
+        m.on('click', () => select(e.key, true));
+        pts.push([e.lat, e.lng]);
+      }
+    });
+    setTimeout(() => { omap.invalidateSize(); if (pts.length) omap.fitBounds(pts, { padding: [30, 30], maxZoom: 16 }); }, 30);
+  }
+
+  function select(key, scroll) {
+    S.sel = key; renderFeed(); renderDetail();
+    if (window.innerWidth <= 900) { $('detail').classList.add('open'); $('detail').scrollTop = 0; setTimeout(() => dmap && dmap.invalidateSize(), 60); }
+    else if (scroll) $('s-activity').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  /* ---------- events ---------- */
+  $('feed').addEventListener('click', (ev) => {
+    if (ev.target.closest('#showAll')) { S.showAll = true; renderFeed(); return; }
+    const b = ev.target.closest('.row'); if (b) select(b.dataset.key);
+  });
+  $('flags').addEventListener('click', (ev) => { const b = ev.target.closest('.flag[data-key]'); if (b) select(b.dataset.key, true); });
+  $('filters').addEventListener('click', (ev) => { const b = ev.target.closest('[data-f]'); if (!b) return; S.filter = b.dataset.f; S.showAll = false; renderFilters(); renderFeed(); });
+  $('q').addEventListener('input', (ev) => { S.q = ev.target.value; renderFeed(); });
+  $('limit').addEventListener('change', (ev) => { const v = Math.max(25, +ev.target.value || CONFIG.GPS_LIMIT_M); S.limit = v; ev.target.value = v; store.set('limit', v); render(); });
+  $('day').addEventListener('change', (ev) => { S.day = ev.target.value; store.set('day', S.day); S.sel = null; S.showAll = false; if (!live()) { DEMO.day = S.day; } load(); });
+  $('dclose').addEventListener('click', () => $('detail').classList.remove('open'));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.data && !S.data.demo) load(true); });
+
+  // Open on today's tab by default; remember a past day only for this visit.
+  S.day = '';
+  load();
+})();
+</script>
+</body>
+</html>
