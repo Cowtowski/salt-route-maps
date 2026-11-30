@@ -506,7 +506,7 @@
         <button data-act="lay-desktop"><span class="chk" data-chk="desktop"></span>Desktop</button>
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-11-30 a</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-11-30 b</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -882,7 +882,19 @@ function detailView(l){
 }
 // 🚗 opens Google Maps turn-by-turn from where the phone is now to this property
 const driveUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving&dir_action=navigate`;
-const driveBtn = (p, label) => hasLoc(p) ? `<a class="drivebtn" href="${driveUrl(p)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Drive here from where you are">${label || "<i>🚗</i>Drive"}</a>` : "";
+const driveBtn = (p, label) => hasLoc(p) ? `<a class="drivebtn" data-drive="${p.id}" href="${driveUrl(p)}" target="_blank" rel="noopener" title="Drive here from where you are">${label || "<i>🚗</i>Drive"}</a>` : "";
+// Tapping a property's 🚗 Drive also presses ▶ Start service for it (Google Maps still opens)
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest(".drivebtn[data-drive]"); if (!a) return;
+  e.stopPropagation();
+  const f = findPlace(a.dataset.drive); if (!f || !logUrl() || VIEW_ONLY) return;
+  const num = stopNum(f.place, f.index);
+  if (getDone(f.list).has(num) || timerGet(f.list, num)) return;
+  timerStart(f.list, num);
+  document.querySelectorAll(`[data-ptimer="${f.place.id}"]`).forEach(b => b.outerHTML = timerBtnHtml(f.list, num, `type="button" class="pa-timer" data-ptimer="${f.place.id}"`));
+  setTimeout(() => { renderSide(); }, 50);
+  toast("⏱ Service started at stop " + num);
+}, true);
 function placeCard(l,p,i,others){
   const editing = ui.editPlace === p.id, isDone = getDone(l).has(stopNum(p, i));
   return `<div class="place${ui.selPlace===p.id?" sel":""}${isDone?" done":""}" data-id="${p.id}" id="pl-${p.id}">
