@@ -509,7 +509,7 @@
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 g</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 h</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -1096,7 +1096,9 @@ function startSession(){
   try { const a = JSON.parse(localStorage.getItem("routemaps:access")); delete a.fresh; localStorage.setItem("routemaps:access", JSON.stringify(a)); } catch(e){}
   ACCESS.fresh = false;
   // where they signed in: shown as "Sign in: map" in the Map cell of each row they record
-  const signedIn = async () => { const g = await gpsNow(); if (g) lsSet("routemaps:signinPos", {lat: +g.lat.toFixed(6), lng: +g.lng.toFixed(6), t: Date.now()}); else localStorage.removeItem("routemaps:signinPos"); };
+  // and a "Signed in" row on today's log, so the office sees them even before a shift or any work
+  const signedIn = async () => { const g = await gpsNow(); if (g) lsSet("routemaps:signinPos", {lat: +g.lat.toFixed(6), lng: +g.lng.toFixed(6), t: Date.now()}); else localStorage.removeItem("routemaps:signinPos");
+    logEvent("signin", null, null, "", "", {pos: g || undefined, noGps: !g}); };
   if (IS_HELPER) return signedIn();
   signedIn.skippable = true;
   askDriver(signedIn);                 // every sign-in: truck # and helpers (can skip), and where they signed in
@@ -1753,7 +1755,7 @@ function gpsNow(){
 }
 async function logEvent(event, l, p, num, photo, extra = {}){
   if (!logUrl()) return;
-  if (VIEW_ONLY && event !== "signout" && event !== "shiftend" && event !== "shiftstart") return;
+  if (VIEW_ONLY && event !== "signout" && event !== "shiftend" && event !== "shiftstart" && event !== "signin") return;
   if (!CREW_PW){ if (!warnedCrew){ warnedCrew = true; toast("Saved on this phone. Sign in as crew to send it to the office log.", 3500); } return; }
   const dv = lsGet("routemaps:driver") || {};
   if (knownDriver()) dv.name = knownDriver();
