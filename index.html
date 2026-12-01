@@ -350,7 +350,8 @@
     "▶ Start service": "▶ Iniciar servicio", "🚗 Drive": "🚗 Ir", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
     "That passcode isn't right. Check it and try again.": "Ese código no es correcto. Revíselo e intente de nuevo.", "Too many wrong tries. Wait 10 minutes and try again.": "Demasiados intentos. Espere 10 minutos e intente de nuevo.",
     "Your access has ended. Ask the office for a new passcode.": "Su acceso terminó. Pida un código nuevo a la oficina.", "Signed in as": "Sesión iniciada como", "Coming soon": "Próximamente",
-    "Salt runs, Drive mode, site maps": "Rutas de sal, modo manejo, mapas", "🏠 East-West sections": "🏠 Secciones de East-West", "🔑 Use a different passcode": "🔑 Usar otro código", "Turn on Precise Location for your browser in the phone's Settings.": "Active la ubicación precisa para su navegador en los ajustes del teléfono.", "Submit Work": "Enviar trabajo", "Submit": "Enviar", "Work": "trabajo", "📍 While this app is open, your location is shared with the office.": "📍 Mientras esta app está abierta, su ubicación se comparte con la oficina.", "📍 Your location is shared with the office while this app is open.": "📍 Su ubicación se comparte con la oficina mientras esta app está abierta.", "Voice on": "Voz activada", "🚗 Drive here": "🚗 Ir aquí", "Drive here from where you are": "Ir aquí desde donde está", "✓ Record Progress": "✓ Registrar avance", "✓ Recorded · undo": "✓ Registrado · deshacer", "📷 Photo": "📷 Foto",
+    "Salt runs, Drive mode, site maps": "Rutas de sal, modo manejo, mapas", "Today's sales orders": "Órdenes de hoy", "Loading today's orders…": "Cargando las órdenes de hoy…",
+    "🚛 New order added to your list": "🚛 Nueva orden en su lista", "🚛 Your orders were updated": "🚛 Sus órdenes cambiaron", "🏠 East-West sections": "🏠 Secciones de East-West", "🔑 Use a different passcode": "🔑 Usar otro código", "Turn on Precise Location for your browser in the phone's Settings.": "Active la ubicación precisa para su navegador en los ajustes del teléfono.", "Submit Work": "Enviar trabajo", "Submit": "Enviar", "Work": "trabajo", "📍 While this app is open, your location is shared with the office.": "📍 Mientras esta app está abierta, su ubicación se comparte con la oficina.", "📍 Your location is shared with the office while this app is open.": "📍 Su ubicación se comparte con la oficina mientras esta app está abierta.", "Voice on": "Voz activada", "🚗 Drive here": "🚗 Ir aquí", "Drive here from where you are": "Ir aquí desde donde está", "✓ Record Progress": "✓ Registrar avance", "✓ Recorded · undo": "✓ Registrado · deshacer", "📷 Photo": "📷 Foto",
     // record progress form
     "Work completed": "Trabajo realizado", "Materials": "Materiales", "Comments": "Comentarios", "✓ Save": "✓ Guardar", "Cancel": "Cancelar", "Save": "Guardar",
     "Bulk Salt Used": "Sal a granel usada", "Salt Bags Used": "Bolsas de sal usadas", "Ice Melt Bags Used": "Bolsas de derretidor de hielo usadas",
@@ -515,11 +516,12 @@
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 i</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 j</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
     <button class="btn edit-only" id="crewLiveBtn" style="display:none">📍 Crew</button>
+    <button class="btn primary edit-only" id="assignBtn" style="display:none;background:#e8710a;border-color:#e8710a">🚛 Assign drivers <span id="assignCheck"></span></button>
     <input type="file" id="fileInput" accept=".csv,.kml,.geojson,.json,.txt" multiple hidden>
   </header>
   <main>
@@ -592,7 +594,7 @@ let S = (function load(){
   const fromHash = window.__HASH_MAP;
   if (fromHash) return normalize(fromHash);
   const emb = window.EMBEDDED_MAP ? normalize(window.EMBEDDED_MAP) : null;
-  if (emb && !ADMIN) return emb;   // viewers always see the published routes
+  if (emb && (!ADMIN || window.__SECTION === "disposal")) return emb;   // viewers always see the published routes; disposal is always today's orders
   const lastId = lsGet("routemaps:last");
   const key = "routemaps:" + (emb ? emb.id : lastId);
   const local = lsGet(key);
@@ -607,6 +609,7 @@ let ui = {openList: null, selPlace: null, editPlace: null, results: null, pick: 
 let undoStack = [];
 
 function save(){
+  if (window.__SECTION === "disposal") return;   // disposal orders come from dispatch every minute; nothing to store
   if (!ADMIN && window.EMBEDDED_MAP) return;   // drivers and viewers never store their own copy of the routes
   S.savedAt = Date.now(); S.savedBy = ADMIN ? "admin" : "";
   lsSet("routemaps:" + S.id, S); lsSet("routemaps:last", S.id);
@@ -646,7 +649,7 @@ map.on("baselayerchange", e => lsSet(baseKey, e.name));
 L.control.scale({imperial: false}).addTo(map);
 const layer = L.layerGroup().addTo(map);
 const markers = {};
-map.on("moveend", () => { const c = map.getCenter(); S.view = {lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), z: map.getZoom()}; lsSet("routemaps:" + S.id, S); });
+map.on("moveend", () => { const c = map.getCenter(); S.view = {lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), z: map.getZoom()}; if (window.__SECTION !== "disposal") lsSet("routemaps:" + S.id, S); });
 
 function pinIcon(color, label, dim){
   return L.divIcon({className: "", iconSize: [28,28], iconAnchor: [14,28], popupAnchor: [0,-26],
@@ -1309,6 +1312,7 @@ async function signOutSite(toAdmin){
 // ---------- Publish (admin) ----------
 // Runs tab in the Google Sheet: every run with stops, distance (first to last stop) and driving time
 async function updateRunsSheet(quiet){
+  if (window.__SECTION === "disposal") return;
   if (!ADMIN || !logUrl()) return quiet ? null : toast("Set up the completion log first (File → ⚙ Settings).", 4000);
   if (!quiet) toast("Measuring every run… (about a minute)", 4000);
   const runs = [];
@@ -1323,6 +1327,7 @@ async function updateRunsSheet(quiet){
   else if (!quiet) toast(j && j.error === "Unknown action" ? "The Runs tab needs the updated Google Sheet script (Code.gs)." : "Couldn't update the Runs tab: " + apiErr(j), 5000);
 }
 async function publishSite(){
+  if (window.__SECTION === "disposal") return toast("Publishing is for East-West Snow routes. Disposal orders come from dispatch automatically.", 4500);
   if (!window.__FROM_SITE && !confirmLocalPublish()) return;
   const ak = await getAdminKeys(); if (!ak) return;
   toast("Locking the runs…", 2000);
@@ -1649,6 +1654,7 @@ setInterval(refreshAccess, 120000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshAccess(); });
 
 // ---------- Settings (admin) ----------
+const DSYNC_BOOKMARKLET = `javascript:(()=>{const s=document.createElement('script');s.charset='utf-8';s.src='${HOSTED}dsync.js?'+Date.now();document.body.appendChild(s)})()`;
 const SYNC_BOOKMARKLET = `javascript:(()=>{const s=document.createElement('script');s.charset='utf-8';s.src='${HOSTED}sync.js?'+Date.now();document.body.appendChild(s)})()`;
 function openSettings(){
   const c = S.config || {};
@@ -1659,12 +1665,15 @@ function openSettings(){
     <label style="display:block;font-weight:600">Sync from the snow database</label>
     <p style="font-size:14px;margin:4px 0 8px">Drag this button to your bookmarks bar once. Then open the snow database, log in, and click it.</p>
     <a href="${esc(SYNC_BOOKMARKLET)}" class="btn" style="display:inline-flex;cursor:grab" data-bm="1">⟳ Sync salt routes</a>
+    <label style="display:block;font-weight:600;margin-top:14px">Sync from dispatch (East-West Disposal)</label>
+    <p style="font-size:14px;margin:4px 0 8px">Drag this button to the bookmarks bar on an office computer. Open the dispatch page, log in, click it, and leave that tab open. It sends today's orders every minute.</p>
+    <a href="${esc(DSYNC_BOOKMARKLET)}" class="btn" style="display:inline-flex;cursor:grab" data-bm="1">⟳ Sync dispatch</a>
     <div class="row" style="gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn" id="stDrivers">👥 Manage drivers</button>
     <button class="btn danger" id="stReset">🔄 Reset everyone's access</button></div>
     <footer><button class="btn" id="stCancel">Cancel</button><button class="btn primary" id="stSave">Save</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
   $("#stCancel").onclick = () => d.close();
-  $("#dlgBody [data-bm]").onclick = ev => { ev.preventDefault(); toast("Drag this button up to your bookmarks bar.", 3000); };
+  $("#dlgBody").querySelectorAll("[data-bm]").forEach(a => a.onclick = ev => { ev.preventDefault(); toast("Drag this button up to your bookmarks bar.", 3000); });
   $("#stReset").onclick = () => resetAccess();
   $("#stDrivers").onclick = () => openDrivers();
   $("#stSave").onclick = () => { const v = $("#stLog").value.trim(); commit(() => { S.config = {...(S.config || {}), logUrl: v}; }, {noFit: true}); d.close(); toast(v ? "Saved. Publish so crews get it." : "Saved."); };
@@ -1776,6 +1785,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
     startT: extra.start || "", stopT: extra.stop || "", service: extra.service || ""};
   const si = lsGet("routemaps:signinPos"); if (si){ e.siLat = si.lat; e.siLng = si.lng; e.siT = si.t; }
   if (ACCESS && ACCESS.role === "crew" && ACCESS.pin) e.pin = ACCESS.pin;
+  if (window.__SECTION === "disposal") e.section = "disposal";   // goes on the "Disposal <date>" tab
   { const sh = extra.shift || lsGet(SHIFT); if (sh){ e.shT = sh.t; e.shLat = sh.lat; e.shLng = sh.lng; } }   // "Shift start: map"
   if (extra.startPos){ e.stLat = extra.startPos.lat; e.stLng = extra.startPos.lng; }
   const q = lsGet(LOGQ) || []; q.push(e);
@@ -2417,6 +2427,74 @@ async function openCrewLive(){
 $("#crewLiveBtn").onclick = () => openCrewLive();
 if (ADMIN) $("#crewLiveBtn").style.display = "";
 { const n = $("#liveNoteMenu"); if (n && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest") n.style.display = ""; }
+// ---------- East-West Disposal: today's sales orders, refreshed every minute; the admin assigns drivers ----------
+const DISP = {sig: "", pending: null, timer: null};
+if (window.__SECTION === "disposal"){
+  document.body.classList.add("disposal");
+  if (ADMIN){ $("#assignBtn").style.display = ""; const db = $("#driversBtn"); if (db) db.style.display = "none"; }
+  const fetchDisp = async () => { try {
+      return ADMIN ? await apiCall({action: "disposal.list", admin: (await getAdminKeys()).pw}, 20000)
+                   : await apiCall({action: "disposal.mine", pin: ACCESS.pin}, 20000); } catch(e){ return null; } };
+  const applyDisp = j => {
+    window.__DISP = j; const l = S.lists[0]; if (!l) return;
+    const m = window.__dispMap(j, ADMIN); l.places = m.lists[0].places; l.name = m.lists[0].name;
+    const n = (j.orders || []).filter(o => o.status === "check").length, ac = $("#assignCheck"); if (ac) ac.textContent = ADMIN && n ? "· " + n + " to check" : "";
+    renderSide(); renderMap();
+  };
+  DISP.sig = JSON.stringify((window.__DISP || {}).orders || []);
+  applyDisp(window.__DISP || {orders: []});
+  DISP.timer = setInterval(async () => {          // every minute: pick up new, changed, moved or cancelled orders
+    if (document.hidden) return;
+    const j = await fetchDisp(); if (!j || !j.ok) return;
+    const sig = JSON.stringify(j.orders || []);
+    if (sig === DISP.sig){ window.__DISP = j; return; }
+    if (NAV.on){ DISP.pending = j; if (!DISP.told){ DISP.told = true; toast("Orders changed. The list updates when you leave Drive mode.", 4000); } return; }
+    const was = (window.__DISP && window.__DISP.orders || []).length;
+    DISP.sig = sig; DISP.told = false; applyDisp(j);
+    if (!ADMIN) toast(j.orders.length > was ? "🚛 New order added to your list" : "🚛 Your orders were updated", 3500);
+    if ($("#dlg").open && $("#asList")) openAssign();
+  }, 60000);
+  setInterval(() => { if (!NAV.on && DISP.pending){ const j = DISP.pending; DISP.pending = null; DISP.sig = JSON.stringify(j.orders || []); DISP.told = false; applyDisp(j); } }, 5000);
+}
+function dispAgo(t){ if (!t) return "never"; const s = Math.round((Date.now() - t) / 1000); return s < 90 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : new Date(t).toLocaleString([], {hour: "numeric", minute: "2-digit", month: "short", day: "numeric"}); }
+function openAssign(){
+  const j = window.__DISP || {orders: [], drivers: []}, drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const sync = j.sync, stale = !sync || Date.now() - sync.t > 5 * 60e3;
+  const opts = sel => `<option value="">— Not assigned —</option>` + drs.map(d => `<option value="${esc(d.id)}" ${d.id === sel ? "selected" : ""}>${esc(d.name)}</option>`).join("");
+  const row = o => `<div style="border:1px solid ${o.status === "check" ? "#f29900" : "var(--line)"};background:${o.status === "check" ? "#fff8e6" : "#fff"};border-radius:12px;padding:10px 12px;margin:8px 0">
+      <div style="display:flex;gap:8px;align-items:baseline"><b style="min-width:30px">#${esc(o.pin)}</b><div style="flex:1;min-width:0"><b>${esc(o.customer)}</b><br><small style="color:#6b7385">${esc(o.address)}</small>
+      ${o.memo ? `<small style="display:block">${esc(o.memo)}</small>` : ""}<small style="display:block;color:#6b7385">Dispatch driver: <b>${esc(o.dispatchDriver || "—")}</b></small>
+      ${o.status === "check" ? `<small style="display:block;color:#b06000">⚠️ ${esc(o.reason || "Please check")}</small>` : ""}</div></div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+        <select data-asel="${esc(o.id)}" style="flex:1;min-width:160px;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px">${opts(o.driverId)}</select>
+        ${o.status === "check" ? `<button type="button" class="btn primary" data-aok="${esc(o.id)}" style="min-height:38px">✓ Confirm</button>` : ""}
+        ${o.dispatchDriver && !/^(HOLD|TBD|NONE)\W*$/i.test(o.dispatchDriver) ? `<label style="display:flex;gap:6px;align-items:center;font-size:13px;color:#6b7385;width:100%"><input type="checkbox" data-arem="${esc(o.id)}"> Always match "${esc(o.dispatchDriver)}" to this driver</label>` : ""}
+      </div></div>`;
+  const chk = (j.orders || []).filter(o => o.status === "check"), ok = (j.orders || []).filter(o => o.status !== "check");
+  $("#dlgBody").innerHTML = `<h3>🚛 Assign drivers · today</h3>
+    <p style="font-size:14px;margin-top:0;color:${stale ? "var(--danger)" : "#6b7385"}">${sync ? `Orders from dispatch updated ${dispAgo(sync.t)} · ${sync.count} orders` : "No orders received from dispatch yet."}${stale ? ` Is the dispatch sync tab open on the office computer? <a href="${esc(DSYNC_BOOKMARKLET)}" data-bm="1" style="font-weight:600">⟳ Sync dispatch</a> (drag to the bookmarks bar there)` : ""}</p>
+    <div id="asList">${chk.length ? `<h4 style="margin:10px 0 0;color:#b06000">⚠️ Check these (${chk.length}). Not sent to anyone until confirmed</h4>${chk.map(row).join("")}` : ""}
+    <h4 style="margin:14px 0 0">Assigned (${ok.length})</h4>${ok.map(row).join("") || `<p style="color:#6b7385">None yet.</p>`}</div>
+    <footer><button class="btn primary" type="button" id="asClose">Done</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal();
+  $("#asClose").onclick = () => d.close();
+  d.querySelectorAll("[data-bm]").forEach(a => a.onclick = ev => { ev.preventDefault(); toast("Drag this link to the bookmarks bar on the office computer.", 3500); });
+  const send = async (id, driverId, btn) => {
+    const rem = $(`[data-arem="${id}"]`); btn && (btn.disabled = true);
+    const r = await adminApi("disposal.assign", {id, driverId, date: j.date, remember: !!(rem && rem.checked)});
+    if (!r || !r.ok){ toast("Couldn't save that: " + apiErr(r), 4000); btn && (btn.disabled = false); return; }
+    const o = (j.orders || []).find(x => x.id === id); if (o) Object.assign(o, r.order);
+    if (r.also){ const f = await adminApi("disposal.list", {date: j.date}); if (f && f.ok) window.__DISP = f; }
+    toast(driverId ? `✓ #${r.order.pin} → ${r.order.driver}${r.also ? ` (and ${r.also} more ${r.order.dispatchDriver} orders)` : ""}` : `#${r.order.pin} unassigned`, 3000);
+    const st = d.querySelector("#asList").scrollTop; openAssign();
+    const S0 = window.__DISP; const n = (S0.orders || []).filter(o => o.status === "check").length, ac = $("#assignCheck"); if (ac) ac.textContent = n ? "· " + n + " to check" : "";
+    const l = S.lists[0]; if (l){ l.places = window.__dispMap(S0, true).lists[0].places; renderSide(); renderMap(); }
+  };
+  d.querySelectorAll("[data-asel]").forEach(sel => sel.onchange = () => send(sel.dataset.asel, sel.value));
+  d.querySelectorAll("[data-aok]").forEach(b => b.onclick = () => { const v = d.querySelector(`[data-asel="${b.dataset.aok}"]`).value; if (!v) return toast("Pick a driver first", 2500); send(b.dataset.aok, v, b); });
+}
+$("#assignBtn").onclick = () => openAssign();
+
 // ---------- crew phones: report where they are while the app is open (drivers and helpers only) ----------
 const LIVEME = {last: null, lastT: 0, pos: null, watch: null, warned: false};
 // Keep the GPS running while the app is open: a one-off reading often returns a rough cell-tower/Wi-Fi fix (±1-3 km)
@@ -3042,16 +3120,43 @@ registerSW(); setTimeout(flushLog, 3000);
         <span style="font-size:30px;line-height:1">${icon}</span><span><b style="font-size:18px;display:block">${name}</b><small style="opacity:.85">${sub}</small></span></button>`;
     box.innerHTML = card(`${brand}<p style="margin:0 0 4px;color:#5f6368">${who ? "Signed in as <b>" + esc0(who) + "</b>" : ""}</p>
       ${sec("snow", "❄️", "East-West Snow", "Salt runs, Drive mode, site maps", true)}
-      ${sec("disposal", "🚛", "East-West Disposal", "Coming soon", false)}
+      ${sec("disposal", "🚛", "East-West Disposal", "Today's sales orders", true)}
       ${sec("services", "🧰", "East-West Services", "Coming soon", false)}
       <p id="secMsg" style="color:#5f6368;min-height:22px;margin:12px 0 0;font-size:14px"></p>${langLink()}`);
     wireLang();
     box.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => {
       if (b.dataset.sec === "snow"){ box.remove(); run(); return; }
-      box.querySelector("#secMsg").textContent = (b.dataset.sec === "disposal" ? "East-West Disposal" : "East-West Services") + " isn't set up yet. Only East-West Snow works for now.";
+      if (b.dataset.sec === "disposal") return openDisposal(b);
+      box.querySelector("#secMsg").textContent = "East-West Services isn't set up yet.";
     });
     if (!box.isConnected) document.body.appendChild(box);
     window.__bootDone();
+  }
+  // East-West Disposal: today's orders from dispatch (all of them for the admin, only their own for a driver or helper)
+  window.__dispMap = (j, admin) => {
+    const date = j.date || new Date().toISOString().slice(0, 10), nice = new Date(date + "T12:00:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
+    const orders = (j.orders || []).slice().sort((a, b) => (+a.pin || 999) - (+b.pin || 999));
+    const places = orders.map(o => ({id: "o" + o.id, name: o.customer || o.address, address: o.address || "", sitemap: "", smimg: "",
+      note: "#" + (o.pin || "?") + " - " + (o.memo || "") + (o.crossroads ? " · Crossroads: " + o.crossroads : "") + (o.bin ? " · Bin " + o.bin : "")
+        + (admin ? " · 👤 " + (o.driver || "Not assigned") + (o.status === "check" ? " (⚠️ check)" : "") : ""),
+      lat: o.lat == null || o.lat === "" ? null : +o.lat, lng: o.lng == null || o.lng === "" ? null : +o.lng, stopNo: String(o.pin || "")}));
+    return {...meta, id: "disposal-" + date, title: "East-West Disposal", savedAt: Date.now(), showLines: false,
+      lists: [{id: "disp-" + date, name: (admin ? "All sales orders · " : "My orders · ") + nice, color: "#e8710a", visible: true, places}]};
+  };
+  async function openDisposal(b){
+    const a = window.__ACCESS || {}, msg = box.querySelector("#secMsg");
+    if (a.role !== "admin" && a.kind === "guest"){ msg.textContent = "East-West Disposal is for drivers and helpers."; return; }
+    msg.textContent = "Loading today's orders…"; b.disabled = true;
+    const ck = "routemaps:disp:" + (a.role === "admin" ? "admin" : a.pin);
+    let j = null; try { j = a.role === "admin" ? await api({action: "disposal.list", admin: window.__ADMIN_PW}) : await api({action: "disposal.mine", pin: a.pin}); } catch(e){}
+    if (j && j.ok){ try { localStorage.setItem(ck, JSON.stringify(j)); } catch(e){} }
+    else { try { j = JSON.parse(localStorage.getItem(ck)); } catch(e){ j = null; } }   // no signal: last orders this phone got
+    b.disabled = false;
+    if (!box.isConnected) return;                                   // they opened another section meanwhile
+    if (!j || !j.ok){ msg.textContent = "Couldn't load today's orders. Check your signal and try again."; return; }
+    window.__SECTION = "disposal"; window.__DISP = j;
+    window.EMBEDDED_MAP = window.__dispMap(j, a.role === "admin"); window.EMBEDDED_SITEMAPS = {};
+    box.remove(); run();
   }
   const esc0 = v => String(v).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 

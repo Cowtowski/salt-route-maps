@@ -2,7 +2,7 @@
 // Run from the "\u{27F3} Sync salt routes" bookmark while logged in to east-westservices.com/dba/snow.
 // - Manual: enter the admin password, review the changes, then Publish (straight to GitHub) or Download.
 // - Automatic (optional): tick "Keep checking" and leave this tab open. Small changes publish by themselves
-//   (or it only tells you, if you choose). Big changes always wait for you.
+//   (or it only tells you, if you choose). Big changes wait for you unless "Publish all changes" is picked.
 // Small vs big is set in sync-rules.json in the repo. The shared logic is in sync-core.js.
 (async function(){
   "use strict";
@@ -51,11 +51,12 @@
     <div style="margin-top:10px;border:1px solid #e3e6ec;border-radius:10px;padding:8px 12px">
       <label style="font-weight:600;display:flex;gap:8px;align-items:center"><input id="rsAuto" type="checkbox"> Keep checking automatically while this tab is open</label>
       <div style="display:flex;flex-wrap:wrap;gap:8px 16px;margin:6px 0 2px 24px;font-size:14px">
-        <label>Every <select id="rsEvery" style="${INP};padding:4px 8px;font-size:14px"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
+        <label>Every <select id="rsEvery" style="${INP};padding:4px 8px;font-size:14px"><option value="1">1 min</option><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
         <label><input type="radio" name="rsMode" value="publish"> Publish small changes by itself</label>
+        <label><input type="radio" name="rsMode" value="publishall"> Publish all changes by itself (small and big)</label>
         <label><input type="radio" name="rsMode" value="notify"> Only tell me</label>
       </div>
-      <div style="font-size:13px;color:#6b7385;margin-left:24px">Big changes always wait for you. Keep this tab open and don't click around in it. Use \u{2013} (minimize) to hide this panel; \u{D7} (close) stops automatic syncing.</div>
+      <div style="font-size:13px;color:#6b7385;margin-left:24px">Big changes wait for you, unless you pick "Publish all changes". Keep this tab open and don't click around in it. Use \u{2013} (minimize) to hide this panel; \u{D7} (close) stops automatic syncing.</div>
       <div id="rsStatus" style="font-size:14px;margin:6px 0 0 24px;font-weight:600"></div>
     </div>
     <div id="rsLog" style="margin-top:14px;white-space:pre-wrap;font-size:14px"></div>
@@ -288,7 +289,7 @@
   $("#rsAuto").onchange = () => {
     if (!$("#rsAuto").checked){ stopAuto(); setStatus("Automatic checking is off."); return; }
     if (!PW){ $("#rsAuto").checked = false; setStatus("Enter the admin password and click Start sync first."); $("#rsPw").focus(); return; }
-    saveCfg(); schedule(); setStatus(`Automatic checking on. Next check ${clock(nextAt)}.` + (cfg.mode === "publish" && !TOKEN ? " (No GitHub token, so it will only tell you about changes.)" : ""));
+    saveCfg(); schedule(); setStatus(`Automatic checking on. Next check ${clock(nextAt)}.` + ((cfg.mode === "publish" || cfg.mode === "publishall") && !TOKEN ? " (No GitHub token, so it will only tell you about changes.)" : ""));
   };
   function schedule(){
     clearTimeout(timer); nextAt = Date.now() + cfg.every * 60000;
@@ -303,7 +304,7 @@
     try {
       const res = await analyze(false);
       if (!res.any){ setStatus(`Last check ${clock(res.at)}: no changes. Next ${clock(Date.now() + cfg.every * 60000)}.`); }
-      else if (cfg.mode === "publish" && TOKEN && !res.big.length){
+      else if (TOKEN && (cfg.mode === "publishall" || (cfg.mode === "publish" && !res.big.length))){   // "publish all": big changes too
         const r = await publish(res, true);
         showResult(res, true);
         const pb = $("#rsPub"); if (pb){ pb.disabled = true; pb.textContent = "\u{2713} Published automatically"; }
