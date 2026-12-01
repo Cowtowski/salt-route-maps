@@ -31,7 +31,7 @@
   box.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(20,24,33,.55);display:flex;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1d2330";
   box.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:680px;width:100%;padding:22px 22px 18px;box-shadow:0 12px 40px rgba(0,0,0,.3)">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0;font-size:21px">\u{27F3} Sync salt routes</h2>
-      <div><button id="rsMin" title="Hide (keeps running)" style="border:0;background:none;font-size:22px;cursor:pointer">\u{2013}</button><button id="rsX" title="Stop and close" style="border:0;background:none;font-size:24px;cursor:pointer">\u{D7}</button></div></div>
+      <div><button id="rsMin" title="Minimize (keeps automatic syncing running)" style="border:0;background:none;font-size:22px;cursor:pointer">\u{2013}</button><button id="rsX" title="Close (stops automatic syncing)" style="border:0;background:none;font-size:24px;cursor:pointer">\u{D7}</button></div></div>
     <p style="margin:6px 0 14px;color:#6b7385">Reads every SALT run from the snow database, compares it with the routes on the site, and publishes the changes.</p>
     <form id="rsForm"><label style="font-weight:600">Admin password</label>
       <input id="rsPw" type="password" autocomplete="current-password" style="${INP};width:100%;margin:4px 0 12px">
@@ -55,7 +55,7 @@
         <label><input type="radio" name="rsMode" value="publish"> Publish small changes by itself</label>
         <label><input type="radio" name="rsMode" value="notify"> Only tell me</label>
       </div>
-      <div style="font-size:13px;color:#6b7385;margin-left:24px">Big changes always wait for you. Keep this tab open and don't click around in it.</div>
+      <div style="font-size:13px;color:#6b7385;margin-left:24px">Big changes always wait for you. Keep this tab open and don't click around in it. Use \u{2013} (minimize) to hide this panel; \u{D7} (close) stops automatic syncing.</div>
       <div id="rsStatus" style="font-size:14px;margin:6px 0 0 24px;font-weight:600"></div>
     </div>
     <div id="rsLog" style="margin-top:14px;white-space:pre-wrap;font-size:14px"></div>
@@ -76,7 +76,28 @@
   window.__rmSync = {show};
   $("#rsMin").onclick = hide;
   badge.onclick = show;
-  $("#rsX").onclick = () => { stopAuto(); box.remove(); badge.remove(); document.title = TITLE; window.onbeforeunload = null; delete window.__rmSync; };
+  const closeAll = () => { stopAuto(); box.remove(); badge.remove(); document.title = TITLE; window.onbeforeunload = null; delete window.__rmSync; };
+  // Fail-safe: closing while automatic checking is on would quietly stop it, so ask first and offer Minimize
+  $("#rsX").onclick = () => {
+    if (!timer) return closeAll();
+    if (box.querySelector("#rsAsk")) return;
+    const ask = document.createElement("div"); ask.id = "rsAsk";
+    ask.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(20,24,33,.45);display:flex;align-items:center;justify-content:center;padding:12px";
+    ask.innerHTML = `<div role="alertdialog" aria-labelledby="rsAskT" style="background:#fff;border-radius:14px;max-width:420px;width:100%;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.35)">
+      <h3 id="rsAskT" style="margin:0 0 8px;font-size:18px">\u{26A0} Closing stops automatic syncing</h3>
+      <p style="margin:0 0 14px;font-size:14.5px">If you close the panel, the salt routes won't be checked or published until you click the bookmark again. To keep it running, minimize instead. It stays in the corner of this page.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
+        <button id="rsAskCancel" style="${BTN};background:#f1f3f4;color:#1d2330">Cancel</button>
+        <button id="rsAskStop" style="${BTN};background:#fce8e6;color:#c5221f">Stop and close</button>
+        <button id="rsAskMin" style="${BTN};background:#1a73e8;color:#fff">Minimize instead</button></div></div>`;
+    box.appendChild(ask);
+    const done = () => ask.remove();
+    ask.querySelector("#rsAskMin").onclick = () => { done(); hide(); };
+    ask.querySelector("#rsAskStop").onclick = () => { done(); closeAll(); };
+    ask.querySelector("#rsAskCancel").onclick = done;
+    ask.onclick = ev => { if (ev.target === ask) done(); };
+    ask.querySelector("#rsAskMin").focus();
+  };
 
   const setStatus = t => { $("#rsStatus").textContent = t; paintBadge(); };
   function paintBadge(){
