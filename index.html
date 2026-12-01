@@ -521,7 +521,7 @@
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 m</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 n</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -1911,6 +1911,8 @@ function dispForm(l, places, num, onSave){
   const check = () => { const m = missing(); $("#dfGo").disabled = !!m.length; $("#dfMiss").textContent = m.length ? "Still needed: " + m.join(", ") + "." : ""; };
   f.querySelectorAll("input[name=size]").forEach(r => r.onchange = () => { const o = $("#dfCustom"), on = val("size") === "Custom"; o.style.display = on ? "" : "none"; if (on) o.focus(); check(); });
   f.querySelectorAll("input[name=mat]").forEach(r => r.onchange = () => { $("#dfMixed").style.display = val("mat") === "Mixed" ? "" : "none"; check(); });
+  // W&L timer was used on this stop → Weight & Load is picked for Service (the driver can still change it)
+  if (wlMs(wlGet(l, num))){ const r = f.querySelector('input[name=svc][value="Weight &amp; Load"], input[name=svc][value="Weight & Load"]'); if (r) r.checked = true; }
   f.addEventListener("input", check); f.addEventListener("change", check); check();
   $("#dfPhoto").onclick = () => takePhoto(l, p0, num, n => { photos += n; $("#dfPhotoN").textContent = photos + " photo" + (photos === 1 ? "" : "s") + " added"; });
   $("#dfCancel").onclick = () => d.close();
