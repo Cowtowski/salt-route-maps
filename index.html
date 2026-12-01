@@ -509,7 +509,7 @@
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 e</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 f</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -2359,7 +2359,7 @@ $("#driversBtn").onclick = () => openDrivers();
 // ---------- 📍 Crew: where every signed-in driver and helper is (admin only) ----------
 const LIVE = {on: false, layer: null, people: [], timer: null, now: 0};
 const agoTxt = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : s < 86400 ? Math.round(s / 3600) + " h ago" : new Date(t).toLocaleDateString([], {month: "short", day: "numeric"}); };
-const liveColor = p => p.off ? "#80868b" : Date.now() - p.t < 3 * 60e3 ? "#188038" : Date.now() - p.t < 15 * 60e3 ? "#e37400" : "#80868b";
+const liveColor = p => p.off ? "#80868b" : Date.now() - p.t < 60e3 ? "#188038" : Date.now() - p.t < 5 * 60e3 ? "#e37400" : "#80868b";   // green < 1 min, orange 1-5 min (signal lost), grey older / signed out
 const liveWho = p => p.kind === "helper" ? `👷 ${esc(p.name)} <small style="color:#6b7385">(helper with ${esc(p.driver || "?")})</small>` : `🚚 ${esc(p.name)}`;
 const liveState = p => p.off ? `Signed out ${p.offT ? new Date(p.offT).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : ""} · last seen ${agoTxt(p.t)}` : `Updated ${agoTxt(p.t)}`;
 async function liveFetch(){
@@ -2394,9 +2394,9 @@ function liveListHtml(box){
 }
 async function openCrewLive(){
   LIVE.on = true; $("#crewLiveBtn").classList.add("primary");
-  if (!LIVE.timer) LIVE.timer = setInterval(() => { if (LIVE.on && !document.hidden) liveFetch(); }, 30000);
+  if (!LIVE.timer) LIVE.timer = setInterval(() => { if (LIVE.on && !document.hidden) liveFetch(); }, 15000);
   $("#dlgBody").innerHTML = `<h3>📍 Crew locations</h3>
-    <p style="font-size:14px;color:#6b7385;margin-top:0">Drivers and helpers signed in to the app. Phones report about once a minute while the app is open. Green = last 3 min, orange = last 15 min, grey = older or signed out.</p>
+    <p style="font-size:14px;color:#6b7385;margin-top:0">Drivers and helpers signed in to the app. Phones report every 30 seconds while the app is open. Green = within the last minute, orange = no signal for 1–5 min, grey = longer or signed out.</p>
     <div id="lvList"><p>Loading…</p></div>
     <footer><button class="btn" type="button" id="lvHide">Hide from map</button><button class="btn primary" type="button" id="lvClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
@@ -2413,14 +2413,13 @@ async function livePing(off){
   if (!(ACCESS && ACCESS.role === "crew" && ACCESS.pin && (ACCESS.kind || "driver") !== "guest") || !logUrl()) return;
   if (!off && document.hidden) return;
   const g = off ? null : await gpsNow(); if (!off && !g) return;
-  if (!off && LIVEME.last && Date.now() - LIVEME.lastT < 4 * 60e3 && hav([LIVEME.last.lat, LIVEME.last.lng], [g.lat, g.lng]) < 25) return;   // not moved: check in every 4 min
   let nav = ""; try { if (NAV.on && NAV.list){ const st = navStops(NAV.list)[NAV.idx]; nav = `${NAV.list.name} → stop ${st ? st.num : "?"}`; } } catch(e){}
   try { await apiCall({action: "crew.ping", pin: ACCESS.pin, off: !!off, lat: g ? +g.lat.toFixed(6) : "", lng: g ? +g.lng.toFixed(6) : "", acc: g ? Math.round(g.acc || 0) : "",
     shift: !!lsGet(SHIFT), truck: (lsGet("routemaps:driver") || {}).truck || ACCESS.truck || "", nav}, 12000);
     if (g){ LIVEME.last = g; LIVEME.lastT = Date.now(); } } catch(e){}
 }
 if (ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest"){
-  setTimeout(() => livePing(), 6000); setInterval(() => livePing(), 60000);
+  setTimeout(() => livePing(), 4000); setInterval(() => livePing(), 30000);   // every 30 s, so the office can tell when a phone loses signal
   document.addEventListener("visibilitychange", () => { if (!document.hidden){ LIVEME.lastT = 0; livePing(); } });
   if (!lsGet("routemaps:liveNote")){ lsSet("routemaps:liveNote", 1); setTimeout(() => toast("📍 While this app is open, your location is shared with the office.", 6000), 4000); }
 }
