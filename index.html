@@ -350,7 +350,7 @@
     "Street View": "Street View", "Aerial": "Aéreo", "Street View ↗": "Street View ↗", "Loading Street View…": "Cargando Street View…",
     "Open in Google Maps ↗": "Abrir en Google Maps ↗", "📄 Site map": "📄 Plano del sitio", "Satellite": "Satélite", "Satellite + labels": "Satélite + nombres",
     "▶ Start service": "▶ Iniciar servicio", "▶ Submit Work": "▶ Enviar trabajo", "🚗 Drive": "🚗 Ir", "1. Bin size": "1. Tamaño del contenedor", "2. Service": "2. Servicio", "3. Material": "3. Material", "4. Payment (COD)": "4. Pago (contra entrega)", "optional": "opcional",
-    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "✓ Submit Work": "✓ Enviar trabajo",
+    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "At least 1 photo required": "Se requiere al menos 1 foto", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
     "Placement": "Colocación", "Pick-Up": "Recogida", "Exchange": "Cambio", "Dump & Return": "Vaciar y regresar", "Garbage/Junk": "Basura/Desechos", "Inert": "Inerte", "Other": "Otro", "Weight & Load": "Peso y carga", "Dirt": "Tierra", "Brick": "Ladrillo", "Concrete": "Concreto", "Bulk": "Voluminoso", "Mixed": "Mixto", "Waste": "Desechos", "Custom bin size": "Tamaño personalizado", "Mixed: is it Waste or Inert?": "Mixto: ¿desechos o inerte?", "Custom bin size (e.g. 30 yd)": "Tamaño personalizado (ej. 30 yd)",
     "What material?": "¿Qué material?", "Amount collected": "Monto cobrado", "Required before you can submit": "Obligatorio para enviar", "Comments for the office (optional)": "Comentarios para la oficina (opcional)", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
     "That passcode isn't right. Check it and try again.": "Ese código no es correcto. Revíselo e intente de nuevo.", "Too many wrong tries. Wait 10 minutes and try again.": "Demasiados intentos. Espere 10 minutos e intente de nuevo.",
@@ -521,7 +521,7 @@
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 n</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 o</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -1878,7 +1878,7 @@ function dispForm(l, places, num, onSave){
   const t0 = timerGet(l, num), p0 = places[0];
   const chips = (name, list, suffix) => `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px">${list.map(v => `<label class="dchip"><input type="radio" name="${name}" value="${esc(v)}"><span>${esc(v)}${suffix || ""}</span></label>`).join("")}</div>`;
   const fld = "width:100%;box-sizing:border-box;font-size:17px;padding:11px 12px;border:1px solid var(--line);border-radius:10px";
-  let photos = 0;
+  const phKey = tKey(l, num); let photos = (lsGet("routemaps:dphotos") || {})[phKey] || 0;   // photos already taken for this stop count too
   $("#dlgBody").innerHTML = `<style>.dchip{position:relative;cursor:pointer}.dchip input{position:absolute;opacity:0;pointer-events:none}
       .dchip span{display:inline-block;min-width:44px;text-align:center;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;font-weight:600;font-size:15px;background:#fff}
       .dchip input:checked+span{background:#1a73e8;border-color:#1a73e8;color:#fff}.dreq{color:var(--danger)}</style>
@@ -1896,8 +1896,8 @@ function dispForm(l, places, num, onSave){
         <input id="dfCod" type="text" inputmode="decimal" placeholder="Amount collected" style="${fld};padding-left:26px"></div>
       <b>5. Bin number <span class="dreq">*</span></b>
       <input id="dfBin" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="Required before you can submit" style="${fld};margin:6px 0 12px">
-      <b>6. Photos and comments</b>
-      <div style="display:flex;gap:8px;align-items:center;margin:6px 0"><button type="button" class="btn" id="dfPhoto">📷 Add photos</button><span id="dfPhotoN" style="color:#6b7385;font-size:14px"></span></div>
+      <b>6. Photos <span class="dreq">*</span> and comments</b>
+      <div style="display:flex;gap:8px;align-items:center;margin:6px 0"><button type="button" class="btn" id="dfPhoto">📷 Add photos</button><span id="dfPhotoN" style="color:#6b7385;font-size:14px">${photos ? photos + " photo" + (photos === 1 ? "" : "s") + " added" : "At least 1 photo required"}</span></div>
       <textarea id="dfCom" placeholder="Comments for the office (optional)" style="width:100%;box-sizing:border-box;min-height:70px;margin-top:4px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px"></textarea>
       <p id="dfMiss" style="color:var(--danger);min-height:20px;margin:8px 0 0;font-size:14px"></p>
       <footer><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit" id="dfGo" disabled>✓ Submit Work</button></footer></form>`;
@@ -1907,19 +1907,20 @@ function dispForm(l, places, num, onSave){
     if (!val("size")) m.push("bin size"); if (val("size") === "Custom" && !$("#dfCustom").value.trim()) m.push("the custom bin size");
     if (!val("svc")) m.push("service"); if (!val("mat")) m.push("material");
     if (val("mat") === "Mixed" && !val("mix")) m.push("Waste or Inert");
-    if (!$("#dfBin").value.trim()) m.push("bin number"); return m; };
+    if (!$("#dfBin").value.trim()) m.push("bin number"); if (!photos) m.push("a photo"); return m; };
   const check = () => { const m = missing(); $("#dfGo").disabled = !!m.length; $("#dfMiss").textContent = m.length ? "Still needed: " + m.join(", ") + "." : ""; };
   f.querySelectorAll("input[name=size]").forEach(r => r.onchange = () => { const o = $("#dfCustom"), on = val("size") === "Custom"; o.style.display = on ? "" : "none"; if (on) o.focus(); check(); });
   f.querySelectorAll("input[name=mat]").forEach(r => r.onchange = () => { $("#dfMixed").style.display = val("mat") === "Mixed" ? "" : "none"; check(); });
   // W&L timer was used on this stop → Weight & Load is picked for Service (the driver can still change it)
   if (wlMs(wlGet(l, num))){ const r = f.querySelector('input[name=svc][value="Weight &amp; Load"], input[name=svc][value="Weight & Load"]'); if (r) r.checked = true; }
   f.addEventListener("input", check); f.addEventListener("change", check); check();
-  $("#dfPhoto").onclick = () => takePhoto(l, p0, num, n => { photos += n; $("#dfPhotoN").textContent = photos + " photo" + (photos === 1 ? "" : "s") + " added"; });
+  $("#dfPhoto").onclick = () => takePhoto(l, p0, num, n => { photos += n; $("#dfPhotoN").textContent = photos + " photo" + (photos === 1 ? "" : "s") + " added"; check(); });
   $("#dfCancel").onclick = () => d.close();
   f.onsubmit = e => {
     e.preventDefault(); const m = missing(); if (m.length){ check(); return; }
     const cs = $("#dfCustom").value.trim(), size = val("size") === "Custom" ? cs + (/^\d+(\.\d+)?$/.test(cs) ? " yd" : "") + " (custom)" : val("size") + " yd";
     const svc = val("svc"), mat = val("mat") === "Mixed" ? "Mixed – " + val("mix") : val("mat");
+    { const c = lsGet("routemaps:dphotos") || {}; delete c[phKey]; lsSet("routemaps:dphotos", c); }   // next submit for this stop needs its own photo
     const wl = wlTake(l, num), wlTxt = wl ? svcDur(wl) : "";
     document.querySelectorAll(".wlbtn").forEach(x => { const f2 = findPlace(x.dataset.wl); if (f2 && f2.list.id === l.id && stopNum(f2.place, f2.index) === num) x.outerHTML = wlBtnHtml(l, num, x.id === "nvWL" ? `type="button" class="btn wlbtn" id="nvWL" data-wl="${x.dataset.wl}"` : `type="button" class="wlbtn" data-wl="${x.dataset.wl}"`); });
     const cod = $("#dfCod").value.trim().replace(/[^0-9.]/g, ""), bin = $("#dfBin").value.trim();
@@ -1989,6 +1990,7 @@ function takePhoto(l, p, num, onAdded){
     }
     if (ok) toast(ok === 1 ? "📷 Photo saved for stop " + num : "📷 " + ok + " photos saved for stop " + num);
     if (bad) toast(bad === 1 ? "Couldn't read that photo" : "Couldn't read " + bad + " photos");
+    if (ok && window.__SECTION === "disposal"){ const c = lsGet("routemaps:dphotos") || {}, k = tKey(l, num); c[k] = (c[k] || 0) + ok; lsSet("routemaps:dphotos", c); }
     if (ok && onAdded) onAdded(ok);
   };
   inp.click();
