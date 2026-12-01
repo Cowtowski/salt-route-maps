@@ -347,7 +347,10 @@
     // popup
     "Street View": "Street View", "Aerial": "Aéreo", "Street View ↗": "Street View ↗", "Loading Street View…": "Cargando Street View…",
     "Open in Google Maps ↗": "Abrir en Google Maps ↗", "📄 Site map": "📄 Plano del sitio", "Satellite": "Satélite", "Satellite + labels": "Satélite + nombres",
-    "▶ Start service": "▶ Iniciar servicio", "🚗 Drive": "🚗 Ir", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
+    "▶ Start service": "▶ Iniciar servicio", "🚗 Drive": "🚗 Ir", "1. Bin size": "1. Tamaño del contenedor", "2. Service": "2. Servicio", "3. Material": "3. Material", "4. Payment (COD)": "4. Pago (contra entrega)", "optional": "opcional",
+    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "✓ Submit Work": "✓ Enviar trabajo",
+    "Placement": "Colocación", "Pick-Up": "Recogida", "Exchange": "Cambio", "Dump & Return": "Vaciar y regresar", "Garbage/Junk": "Basura/Desechos", "Inert": "Inerte", "Other": "Otro",
+    "What material?": "¿Qué material?", "Amount collected": "Monto cobrado", "Required before you can submit": "Obligatorio para enviar", "Comments for the office (optional)": "Comentarios para la oficina (opcional)", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
     "That passcode isn't right. Check it and try again.": "Ese código no es correcto. Revíselo e intente de nuevo.", "Too many wrong tries. Wait 10 minutes and try again.": "Demasiados intentos. Espere 10 minutos e intente de nuevo.",
     "Your access has ended. Ask the office for a new passcode.": "Su acceso terminó. Pida un código nuevo a la oficina.", "Signed in as": "Sesión iniciada como", "Coming soon": "Próximamente",
     "Salt runs, Drive mode, site maps": "Rutas de sal, modo manejo, mapas", "Today's sales orders": "Órdenes de hoy", "Loading today's orders…": "Cargando las órdenes de hoy…",
@@ -516,7 +519,7 @@
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 j</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 k</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -1786,6 +1789,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   const si = lsGet("routemaps:signinPos"); if (si){ e.siLat = si.lat; e.siLng = si.lng; e.siT = si.t; }
   if (ACCESS && ACCESS.role === "crew" && ACCESS.pin) e.pin = ACCESS.pin;
   if (window.__SECTION === "disposal") e.section = "disposal";   // goes on the "Disposal <date>" tab
+  if (extra.disp) Object.assign(e, extra.disp);                  // bin size, service, bin #, material, COD
   { const sh = extra.shift || lsGet(SHIFT); if (sh){ e.shT = sh.t; e.shLat = sh.lat; e.shLng = sh.lng; } }   // "Shift start: map"
   if (extra.startPos){ e.stLat = extra.startPos.lat; e.stLng = extra.startPos.lng; }
   const q = lsGet(LOGQ) || []; q.push(e);
@@ -1843,7 +1847,60 @@ function timerBtnHtml(l, num, attrs){
 }
 setInterval(() => document.querySelectorAll("[data-tclock]").forEach(e => e.textContent = fmtClock(Date.now() - +e.dataset.tclock)), 1000);
 const fmtClockT = t => new Date(t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+// ---------- East-West Disposal: Submit Work checklist (bin size, service, material, COD, bin #, photos/comments) ----------
+const D_SIZES = ["4", "6", "8", "10", "14", "20", "25", "40", "50"];
+const D_SERVICES = ["Placement", "Pick-Up", "Exchange", "Dump & Return"];
+const D_MATERIALS = ["Garbage/Junk", "Inert", "Other"];
+function dispForm(l, places, num, onSave){
+  const t0 = timerGet(l, num), p0 = places[0];
+  const chips = (name, list, suffix) => `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px">${list.map(v => `<label class="dchip"><input type="radio" name="${name}" value="${esc(v)}"><span>${esc(v)}${suffix || ""}</span></label>`).join("")}</div>`;
+  const fld = "width:100%;box-sizing:border-box;font-size:17px;padding:11px 12px;border:1px solid var(--line);border-radius:10px";
+  let photos = 0;
+  $("#dlgBody").innerHTML = `<style>.dchip{position:relative;cursor:pointer}.dchip input{position:absolute;opacity:0;pointer-events:none}
+      .dchip span{display:inline-block;min-width:44px;text-align:center;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;font-weight:600;font-size:15px;background:#fff}
+      .dchip input:checked+span{background:#1a73e8;border-color:#1a73e8;color:#fff}.dreq{color:var(--danger)}</style>
+    <h3>✓ Submit Work · #${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b><br><small style="color:#6b7385">${esc(p0.address || "")}</small></p>
+    ${t0 ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Submitting stops the timer.</p>` : ""}
+    <form id="dfForm">
+      <b>1. Bin size <span class="dreq">*</span></b>${chips("size", D_SIZES, " yd")}
+      <b>2. Service <span class="dreq">*</span></b>${chips("svc", D_SERVICES)}
+      <b>3. Material <span class="dreq">*</span></b>${chips("mat", D_MATERIALS)}
+      <input id="dfOther" type="text" inputmode="text" autocapitalize="sentences" placeholder="What material?" style="${fld};display:none;margin:-4px 0 12px">
+      <b>4. Payment (COD)</b> <small style="color:#6b7385">optional</small>
+      <div style="position:relative;margin:6px 0 12px"><span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:17px;color:#6b7385">$</span>
+        <input id="dfCod" type="text" inputmode="decimal" placeholder="Amount collected" style="${fld};padding-left:26px"></div>
+      <b>5. Bin number <span class="dreq">*</span></b>
+      <input id="dfBin" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="Required before you can submit" style="${fld};margin:6px 0 12px">
+      <b>6. Photos and comments</b>
+      <div style="display:flex;gap:8px;align-items:center;margin:6px 0"><button type="button" class="btn" id="dfPhoto">📷 Add photo</button><span id="dfPhotoN" style="color:#6b7385;font-size:14px"></span></div>
+      <textarea id="dfCom" placeholder="Comments for the office (optional)" style="width:100%;box-sizing:border-box;min-height:70px;margin-top:4px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px"></textarea>
+      <p id="dfMiss" style="color:var(--danger);min-height:20px;margin:8px 0 0;font-size:14px"></p>
+      <footer><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit" id="dfGo" disabled>✓ Submit Work</button></footer></form>`;
+  const d = $("#dlg"); if (!d.open) d.showModal();
+  const f = $("#dfForm"), val = n => (f.querySelector(`input[name=${n}]:checked`) || {}).value || "";
+  const missing = () => { const m = [];
+    if (!val("size")) m.push("bin size"); if (!val("svc")) m.push("service"); if (!val("mat")) m.push("material");
+    if (val("mat") === "Other" && !$("#dfOther").value.trim()) m.push("what the material is");
+    if (!$("#dfBin").value.trim()) m.push("bin number"); return m; };
+  const check = () => { const m = missing(); $("#dfGo").disabled = !!m.length; $("#dfMiss").textContent = m.length ? "Still needed: " + m.join(", ") + "." : ""; };
+  f.querySelectorAll("input[name=mat]").forEach(r => r.onchange = () => { const o = $("#dfOther"); o.style.display = val("mat") === "Other" ? "" : "none"; if (val("mat") === "Other") o.focus(); check(); });
+  f.addEventListener("input", check); f.addEventListener("change", check); check();
+  $("#dfPhoto").onclick = () => { takePhoto(l, p0, num); photos++; $("#dfPhotoN").textContent = photos + " photo" + (photos === 1 ? "" : "s") + " added"; };
+  $("#dfCancel").onclick = () => d.close();
+  f.onsubmit = e => {
+    e.preventDefault(); const m = missing(); if (m.length){ check(); return; }
+    const size = val("size"), svc = val("svc"), mat = val("mat") === "Other" ? "Other: " + $("#dfOther").value.trim() : val("mat");
+    const cod = $("#dfCod").value.trim().replace(/[^0-9.]/g, ""), bin = $("#dfBin").value.trim();
+    d.close();
+    const det = {work: svc + " · " + size + " yd · Bin " + bin, missed: "", materials: mat + (cod ? " · COD $" + cod : ""), comment: $("#dfCom").value.trim(),
+      disp: {dService: svc, dSize: size + " yd", dBin: bin, dMaterial: mat, dCod: cod}};
+    if (t0){ const t1 = Date.now(), tp = lsGet("routemaps:timerPos") || {}, k = tKey(l, num);
+      Object.assign(det, {start: t0, stop: t1, service: svcDur(t1 - t0), startPos: tp[k] || null}); delete tp[k]; lsSet("routemaps:timerPos", tp); timerClear(l, num); }
+    onSave(det);
+  };
+}
 function doneForm(l, places, num, onSave){
+  if (window.__SECTION === "disposal") return dispForm(l, places, num, onSave);
   const t0 = timerGet(l, num);
   const items = scopeItems(places), p0 = places[0];
   const notes = (noteOf(places.find(p => /Notes?:/i.test(noteOf(p))) || p0).split(/Notes?:/i)[1] || "").trim();
@@ -1884,7 +1941,7 @@ function completeStop(l, p, i, cb){
 }
 function takePhoto(l, p, num){
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
-  inp.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; document.body.appendChild(inp);
+  inp.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; ($("#dlg").open ? $("#dlg") : document.body).appendChild(inp);   // inside an open form, or the page would block it
   setTimeout(() => inp.remove(), 10 * 60000);
   inp.onchange = async () => {
     const f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
@@ -3141,7 +3198,7 @@ registerSW(); setTimeout(flushLog, 3000);
         + (admin ? " · 👤 " + (o.driver || "Not assigned") + (o.status === "check" ? " (⚠️ check)" : "") : ""),
       lat: o.lat == null || o.lat === "" ? null : +o.lat, lng: o.lng == null || o.lng === "" ? null : +o.lng, stopNo: String(o.pin || "")}));
     return {...meta, id: "disposal-" + date, title: "East-West Disposal", savedAt: Date.now(), showLines: false,
-      lists: [{id: "disp-" + date, name: (admin ? "All sales orders · " : "My orders · ") + nice, color: "#e8710a", visible: true, places}]};
+      lists: [{id: "disp-" + date, name: "Disposal · " + nice, color: "#e8710a", visible: true, places}]};
   };
   async function openDisposal(b){
     const a = window.__ACCESS || {}, msg = box.querySelector("#secMsg");
