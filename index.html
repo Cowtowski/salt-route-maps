@@ -1615,8 +1615,18 @@ async function refreshAccess(){
   if (IS_HELPER && (j.canSubmit !== false) !== (ACCESS.canSubmit !== false)){ toast(j.canSubmit === false ? "Your driver set you to view only" : "You can now record work", 3000); setTimeout(() => location.reload(), 1500); return; }
   if (!same){ if (NAV.on) RELOAD_AFTER_NAV = true; else { toast("The office updated your runs", 2500); setTimeout(() => location.reload(), 1500); } }
 }
-setInterval(refreshAccess, 120000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshAccess(); });
+// PIN re-check: every ~2 min, spread out so phones don't all hit the office script at the same moment.
+// Each phone waits 1.5–2.5 min between checks (random), and checks when the app is reopened
+// (after a short random wait) unless it already checked in the last 30 seconds.
+let lastAccessCheck = 0;
+const checkAccess = () => { lastAccessCheck = Date.now(); return refreshAccess(); };
+(function scheduleAccess(){
+  setTimeout(async () => { try { await checkAccess(); } catch(e){} scheduleAccess(); }, 90000 + Math.random() * 60000);
+})();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || Date.now() - lastAccessCheck < 30000) return;
+  setTimeout(() => { if (Date.now() - lastAccessCheck >= 30000) checkAccess(); }, Math.random() * 5000);
+});
 
 // ---------- Settings (admin) ----------
 const SYNC_BOOKMARKLET = `javascript:(()=>{const s=document.createElement('script');s.charset='utf-8';s.src='${HOSTED}sync.js?'+Date.now();document.body.appendChild(s)})()`;
