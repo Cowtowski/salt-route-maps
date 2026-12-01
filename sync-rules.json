@@ -1,0 +1,17 @@
+{
+  "_help": {
+    "what": "Decides which route changes from the snow database count as small (fine to publish by themselves) and which count as big (wait for you). Used by the Sync salt routes bookmark.",
+    "values": "\"auto\" = small, can publish by itself. \"review\" = big, always waits for you to look and click Publish.",
+    "numbers": "auto_up_to = most stops one run can gain or lose and still count as small. max_percent_of_run = most of a run's stops that can be removed at once and still count as small. review_if_over_percent = big if the total number of stops across all runs drops by more than this percent.",
+    "editing": "Edit the values below on GitHub (pencil icon) and commit. Keep the quotes, colons and commas. Entries starting with _ are notes and are ignored."
+  },
+  "noteChanges": "auto",
+  "stopOrderChanges": "auto",
+  "stopsAdded": { "auto_up_to": 5 },
+  "stopsRemoved": { "auto_up_to": 4, "max_percent_of_run": 25 },
+  "newRun": "review",
+  "runRemoved": "review",
+  "runWithNoStops": "review",
+  "newStopsWithoutLocation": "auto",
+  "totalStopsDrop": { "review_if_over_percent": 10 }
+}

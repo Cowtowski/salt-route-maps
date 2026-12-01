@@ -1,8 +1,9 @@
 // SALT Routes: sync from the snow database.
 // Run from the "\u{27F3} Sync salt routes" bookmark while logged in to east-westservices.com/dba/snow.
 // - Manual: enter the admin password, review the changes, then Publish (straight to GitHub) or Download.
-// - Automatic: tick "Keep checking" and leave this tab open. It checks on a timer and publishes small
-//   changes by itself (or only tells you, if you choose). Big changes always wait for you.
+// - Automatic (optional): tick "Keep checking" and leave this tab open. Small changes publish by themselves
+//   (or it only tells you, if you choose). Big changes always wait for you.
+// Small vs big is set in sync-rules.json in the repo. The shared logic is in sync-core.js.
 (async function(){
   "use strict";
   const SITE = "https://cowtowski.github.io/salt-route-maps/";
@@ -10,6 +11,14 @@
   const OWNER = "Cowtowski", REPO = "salt-route-maps", BRANCH = "main";
   if (!/east-westservices\.com$/i.test(location.hostname)){ alert("Open the snow database (east-westservices.com/dba/snow) and log in, then click Sync again."); return; }
   if (window.__rmSync){ window.__rmSync.show(); return; }
+  window.__rmSync = {show(){}};   // block a double click while loading
+
+  // shared logic
+  try {
+    await new Promise((res, rej) => { const s = document.createElement("script"); s.src = SITE + "sync-core.js?" + Date.now(); s.charset = "utf-8"; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+    if (!window.RMCore) throw 0;
+  } catch(e){ delete window.__rmSync; alert("Couldn't load sync-core.js from the site. Check that it's uploaded to the repo, then click Sync again."); return; }
+  const C = window.RMCore;
 
   const LS = "rmSync:";
   const lsGet = k => { try { return JSON.parse(localStorage.getItem(LS + k)); } catch(e){ return null; } };
@@ -34,6 +43,11 @@
       <div style="margin-top:8px"><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Make a token on GitHub \u{2197}</a>
         <button id="rsTokDel" type="button" style="${BTN};background:#fce8e6;color:#c5221f;padding:5px 10px;font-size:13px;margin-left:10px">Remove saved token</button></div>
     </details>
+    <details id="rsRulesBox" style="margin-top:10px;border:1px solid #e3e6ec;border-radius:10px;padding:8px 12px">
+      <summary style="cursor:pointer;font-weight:600">Small vs big changes</summary>
+      <div id="rsRules" style="font-size:14px;margin-top:6px">Loads when you click Start sync.</div>
+      <div style="font-size:13px;color:#6b7385;margin-top:6px">To change these, edit <a href="https://github.com/${OWNER}/${REPO}/edit/${BRANCH}/sync-rules.json" target="_blank" rel="noopener">sync-rules.json on GitHub \u{2197}</a>, commit, then click Check again here.</div>
+    </details>
     <div style="margin-top:10px;border:1px solid #e3e6ec;border-radius:10px;padding:8px 12px">
       <label style="font-weight:600;display:flex;gap:8px;align-items:center"><input id="rsAuto" type="checkbox"> Keep checking automatically while this tab is open</label>
       <div style="display:flex;flex-wrap:wrap;gap:8px 16px;margin:6px 0 2px 24px;font-size:14px">
@@ -41,7 +55,7 @@
         <label><input type="radio" name="rsMode" value="publish"> Publish small changes by itself</label>
         <label><input type="radio" name="rsMode" value="notify"> Only tell me</label>
       </div>
-      <div style="font-size:13px;color:#6b7385;margin-left:24px">Big changes (a run added or removed, or many stops removed) always wait for you. Keep this tab open and don't click around in it.</div>
+      <div style="font-size:13px;color:#6b7385;margin-left:24px">Big changes always wait for you. Keep this tab open and don't click around in it.</div>
       <div id="rsStatus" style="font-size:14px;margin:6px 0 0 24px;font-weight:600"></div>
     </div>
     <div id="rsLog" style="margin-top:14px;white-space:pre-wrap;font-size:14px"></div>
@@ -56,7 +70,7 @@
   const clock = t => new Date(t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
   const TITLE = document.title;
 
-  let PW = null, TOKEN = null, timer = null, nextAt = 0, busy = false, last = null, alertOn = false;
+  let PW = null, TOKEN = null, RULES = C.mergeRules(null), timer = null, nextAt = 0, busy = false, alertOn = false;
   const show = () => { box.style.display = "flex"; badge.style.display = "none"; };
   const hide = () => { box.style.display = "none"; badge.style.display = "block"; paintBadge(); };
   window.__rmSync = {show};
@@ -66,14 +80,13 @@
 
   const setStatus = t => { $("#rsStatus").textContent = t; paintBadge(); };
   function paintBadge(){
-    const s = $("#rsStatus").textContent;
     badge.textContent = alertOn ? "\u{26A0} Salt sync: changes need review" : timer ? `\u{27F3} Auto-sync on \u{00B7} next ${clock(nextAt)}` : "\u{27F3} Sync salt routes";
-    badge.title = s; badge.style.background = alertOn ? "#c5221f" : "#1a73e8";
+    badge.title = $("#rsStatus").textContent; badge.style.background = alertOn ? "#c5221f" : "#1a73e8";
   }
   setInterval(paintBadge, 30000);
   function flag(on){ alertOn = on; document.title = on ? "\u{26A0} Salt sync needs review" : TITLE; paintBadge(); }
 
-  // settings
+  // panel settings (remembered on this computer)
   const cfg = Object.assign({every: 30, mode: "publish"}, lsGet("cfg") || {});
   $("#rsEvery").value = String(cfg.every);
   box.querySelectorAll("[name=rsMode]").forEach(r => r.checked = r.value === cfg.mode);
@@ -82,43 +95,6 @@
   const ghState = () => { $("#rsGhState").textContent = TOKEN ? "\u{2713} connected" : lsGet("gh") ? "token saved (unlocks with your password)" : "not set up (you'll download files instead)"; };
   ghState();
   $("#rsTokDel").onclick = () => { lsSet("gh", null); TOKEN = null; ghState(); log("Saved GitHub token removed from this computer."); };
-
-  // ---------- shared helpers (same as the app) ----------
-  const SENS_RE = /\b(code|combo|lock ?box|key ?box|intercom|gate|passcode|password|pin|alarm)\b(\s*(?:for\s+gate\s*)?[:#-]?\s*)([A-Z]?\d[\d#]*(?:[\s,\/]+[A-Z]?\d[\d#]*)*)/gi;
-  const PHONE_RE = /\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b/g;
-  const CODEWORD_RE = /\b(code)(:?\s+)(?!for\b|left\b|in\b|to\b|on\b|is\b|at\b|the\b|box\b)([a-z]{3,})\b/gi;
-  const redact = t => String(t || "").replace(SENS_RE, (m, k, sep) => k + sep + "\u{1F512}").replace(PHONE_RE, "\u{1F512} phone").replace(CODEWORD_RE, (m, k, sep) => k + sep + "\u{1F512}");
-  const b64d = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
-  const b64e = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
-  const newKey = () => b64e(crypto.getRandomValues(new Uint8Array(32)));
-  const gz = async o => new Uint8Array(await new Response(new Blob([JSON.stringify(o)]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
-  const gunzip = async buf => JSON.parse(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
-  async function pbkdf(pw, salt, use){
-    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
-    return crypto.subtle.deriveKey({name: "PBKDF2", salt, iterations: 200000, hash: "SHA-256"}, base, {name: "AES-GCM", length: 256}, false, [use]);
-  }
-  async function encPack(obj, pw){
-    const z = await gz(obj);
-    const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, await pbkdf(pw, salt, "encrypt"), z));
-    const out = new Uint8Array(34 + ct.length); out.set(new TextEncoder().encode("RMENC1")); out.set(salt, 6); out.set(iv, 22); out.set(ct, 34); return out;
-  }
-  async function decPack(buf, pw){
-    try { const plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: buf.slice(22, 34)}, await pbkdf(pw, buf.slice(6, 22), "decrypt"), buf.slice(34));
-      return await gunzip(plain); } catch(e){ return null; }
-  }
-  async function decRaw(b64, k){ const buf = b64d(b64), key = await crypto.subtle.importKey("raw", b64d(k), "AES-GCM", false, ["decrypt"]);
-    return gunzip(await crypto.subtle.decrypt({name: "AES-GCM", iv: buf.slice(0, 12)}, key, buf.slice(12))); }
-  async function encRaw(o, k){ const key = await crypto.subtle.importKey("raw", b64d(k), "AES-GCM", false, ["encrypt"]), iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv}, key, await gz(o))); const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return b64e(out); }
-  // Key for one piece of a run (its header or one stop): HMAC-SHA256(runKey, label). Same as the app.
-  async function subKey(keyB64, label){
-    const k = await crypto.subtle.importKey("raw", b64d(keyB64), {name: "HMAC", hash: "SHA-256"}, false, ["sign"]);
-    return b64e(new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(label))));
-  }
-  const stopNum = (p, i) => { const m = /^#\s*(\d+)/.exec(p.note || ""); return m ? m[1] : (p.stopNo || String(i + 1)); };
-  const norm = s => String(s || "").toLowerCase().replace(/crescent/g, "cres").replace(/avenue/g, "ave").replace(/street/g, "st").replace(/road/g, "rd").replace(/[^a-z0-9]/g, "");
-  const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
   // ---------- GitHub ----------
   async function gh(path, opt = {}){
@@ -134,14 +110,14 @@
   async function ghRead(names){
     const ref = await gh(`/git/ref/heads/${BRANCH}`), commit = await gh(`/git/commits/${ref.object.sha}`), tree = await gh(`/git/trees/${commit.tree.sha}`);
     const out = {};
-    for (const n of names){ const e = tree.tree.find(t => t.path === n); out[n] = e ? b64d((await gh(`/git/blobs/${e.sha}`)).content.replace(/\s/g, "")) : null; }
+    for (const n of names){ const e = tree.tree.find(t => t.path === n); out[n] = e ? C.b64d((await gh(`/git/blobs/${e.sha}`)).content.replace(/\s/g, "")) : null; }
     return out;
   }
   async function ghCommit(files, message){
     const blobs = [];
     for (const [path, data] of files){
       const u8 = typeof data === "string" ? new TextEncoder().encode(data) : data;
-      const b = await gh("/git/blobs", {method: "POST", body: JSON.stringify({content: b64e(u8), encoding: "base64"})});
+      const b = await gh("/git/blobs", {method: "POST", body: JSON.stringify({content: C.b64e(u8), encoding: "base64"})});
       blobs.push({path, mode: "100644", type: "blob", sha: b.sha});
     }
     for (let attempt = 0; attempt < 2; attempt++){
@@ -153,51 +129,14 @@
     }
   }
 
-  // Turns one database row into map pins, in the same note format as the app (ported from the original import).
-  const RNG = /^(\d+[A-Za-z]?)((?:\s*[-\/]\s*\d+[A-Za-z]?)+)\s+(.+)$/;
-  function splitParts(loc){
-    const parts = loc.split("+").map(x => x.trim()), out = [];
-    parts.forEach((p, i) => {
-      if (/^\d+[A-Za-z]?$/.test(p)){
-        const q = parts.slice(i + 1).find(q => !/^\d+[A-Za-z]?$/.test(q)) || "";
-        p = p + " " + q.replace(/^[\d\-\/A-Za-z]*\d[A-Za-z]?\s+/, "");
-      }
-      out.push(p);
-    });
-    return out;
-  }
-  function stopPins(row){
-    const [n, cust, loc0, cross, , , , , , tasks0] = row; const loc = loc0.trim();
-    const tasks = (tasks0 || "").trim() || "Empty";
-    if (!/^\d/.test(loc)){
-      const desc = [cust, cross].filter(Boolean).join(", ");
-      return [{name: loc, note: `#${n} ${loc} - ${desc}. ${tasks}`, kind: "named", key: norm(loc), loc}];
-    }
-    const parts = splitParts(loc), first = parts[0], incl = parts.slice(1);
-    const tag = /\((ABS|TV)\)$/.exec(first), base = first.replace(/\s*\((ABS|TV)\)$/, "");
-    const inc = incl.length ? ` (incl. ${incl.join(" + ")})` : "";
-    const m = RNG.exec(base);
-    if (m){
-      const [, a, rest, street] = m; const nums = rest.trim().replace(/^[-\/\s]+|[-\/\s]+$/g, "").split(/\s*[-\/]\s*/);
-      let b = nums[nums.length - 1];
-      if (b.length < a.length && /^\d+$/.test(a) && /^\d+$/.test(b)) b = a.slice(0, a.length - b.length) + b;
-      return [{name: `${a} ${street}`, note: `#${n} Start (${base})${inc} - ${tasks}`, kind: "start", key: norm(base), loc},
-              {name: `${b} ${street}`, note: `#${n} End (${base})`, kind: "end", key: norm(base), loc}];
-    }
-    return [{name: base + (tag ? " " + tag[0] : ""), note: `#${n} -${inc} ${tasks}`.replace("-  ", "- "), kind: "plain", key: norm(base + (tag ? " " + tag[0] : "")), loc}];
-  }
-
   // ---------- manual start ----------
   $("#rsForm").onsubmit = async e => {
     e.preventDefault(); const pw = $("#rsPw").value; if (!pw) return $("#rsPw").focus();
     if (busy) return;
-    $("#rsGo").disabled = true; $("#rsGo").textContent = "Working\u{2026}";
-    try {
-      await unlock(pw);
-      const res = await analyze(true);
-      showResult(res, false);
-    } catch(err){ log("\u{26A0} Stopped: " + err.message); }
-    $("#rsGo").disabled = false; $("#rsGo").textContent = "Check again";
+    busy = true; $("#rsGo").disabled = true; $("#rsGo").textContent = "Working\u{2026}";
+    try { await unlock(pw); showResult(await analyze(true), false); }
+    catch(err){ log("\u{26A0} Stopped: " + err.message); }
+    busy = false; $("#rsGo").disabled = false; $("#rsGo").textContent = "Check again";
   };
 
   async function unlock(pw){
@@ -205,181 +144,96 @@
     if (typed){
       TOKEN = typed;
       try { await ghCheck(); } catch(e){ TOKEN = null; throw new Error("GitHub token didn't work. " + e.message); }
-      lsSet("gh", b64e(await encPack({t: typed}, pw))); $("#rsTok").value = ""; log("\u{2713} GitHub token saved on this computer.");
+      lsSet("gh", C.b64e(await C.encPack({t: typed}, pw))); $("#rsTok").value = ""; log("\u{2713} GitHub token saved on this computer.");
     } else if (!TOKEN && lsGet("gh")){
-      const o = await decPack(b64d(lsGet("gh")), pw);
+      const o = await C.decPack(C.b64d(lsGet("gh")), pw);
       if (o && o.t) TOKEN = o.t; else log("\u{26A0} The saved GitHub token didn't open with this password. Paste a token again, or Remove it.");
     }
     PW = pw; ghState();
     $("#rsGhBox").open = !TOKEN;
   }
 
+  // ---------- rules ----------
+  async function loadRules(fileBytes){
+    let raw = null, src = "built-in defaults (no sync-rules.json found)";
+    try {
+      if (fileBytes) { raw = JSON.parse(new TextDecoder().decode(fileBytes)); src = "sync-rules.json"; }
+      else { const r = await fetch(SITE + "sync-rules.json?" + Date.now(), {cache: "no-store"}); if (r.ok){ raw = await r.json(); src = "sync-rules.json"; } }
+    } catch(e){ src = "built-in defaults (sync-rules.json has a typo: " + e.message + ")"; }
+    RULES = C.mergeRules(raw);
+    const R = RULES, word = v => String(v).toLowerCase() === "review" ? "<b style='color:#c5221f'>big</b>" : "<b style='color:#188038'>small</b>";
+    const add = R.stopsAdded, rem = R.stopsRemoved, drop = R.totalStopsDrop;
+    $("#rsRules").innerHTML = `<div style="color:#6b7385;margin-bottom:4px">Using ${esc(src)}</div><ul style="margin:0;padding-left:18px">
+      <li>Note/task changes: ${word(R.noteChanges)}</li>
+      <li>Stop order changes: ${word(R.stopOrderChanges)}</li>
+      <li>Stops added: ${typeof add === "object" ? `small up to <b>${esc(add.auto_up_to)}</b> per run, more is big` : word(add)}</li>
+      <li>Stops removed: ${typeof rem === "object" ? `small up to <b>${esc(rem.auto_up_to)}</b> per run and at most <b>${esc(rem.max_percent_of_run)}%</b> of the run, more is big` : word(rem)}</li>
+      <li>New run: ${word(R.newRun)} \u{00B7} Run removed: ${word(R.runRemoved)} \u{00B7} Run left with no stops: ${word(R.runWithNoStops)}</li>
+      <li>New stop with no map location: ${word(R.newStopsWithoutLocation)}</li>
+      <li>Total stops across all runs dropping: ${typeof drop === "object" ? `big if more than <b>${esc(drop.review_if_over_percent)}%</b>` : word(drop)}</li></ul>`;
+  }
+
   // ---------- read the site + database and work out the changes ----------
+  let SITEDATA = null;
   async function analyze(verbose){
     const say = verbose ? log : () => {};
     if (verbose){ $("#rsLog").textContent = ""; $("#rsOut").innerHTML = ""; }
     say("Loading the routes on the site\u{2026}");
-    let keysBuf, meta, RUNS;
+    let keysBuf, meta, runs, rulesBytes = null;
     if (TOKEN){
-      const f = await ghRead(["keys.enc", "meta.json", "runs.enc"]);
+      const f = await ghRead(["keys.enc", "meta.json", "runs.enc", "sync-rules.json"]);
       if (!f["keys.enc"] || !f["meta.json"] || !f["runs.enc"]) throw new Error("The repo is missing keys.enc, meta.json or runs.enc.");
-      keysBuf = f["keys.enc"]; const td = new TextDecoder(); meta = JSON.parse(td.decode(f["meta.json"])); RUNS = JSON.parse(td.decode(f["runs.enc"]));
+      const td = new TextDecoder(); keysBuf = f["keys.enc"]; meta = JSON.parse(td.decode(f["meta.json"])); runs = JSON.parse(td.decode(f["runs.enc"])); rulesBytes = f["sync-rules.json"];
     } else {
       const kr = await fetch(SITE + "keys.enc?" + Date.now(), {cache: "no-store"});
       keysBuf = kr.ok ? new Uint8Array(await kr.arrayBuffer()) : null;
       meta = await (await fetch(SITE + "meta.json?" + Date.now(), {cache: "no-store"})).json();
-      RUNS = await (await fetch(SITE + "runs.enc?" + Date.now(), {cache: "no-store"})).json();
+      runs = await (await fetch(SITE + "runs.enc?" + Date.now(), {cache: "no-store"})).json();
     }
-    const K = keysBuf ? await decPack(keysBuf, PW) : null;
-    if (!K) throw new Error("That admin password didn't open the site's keys.");
-
-    // open each run (v1: one locked blob per run; v2: header + one locked piece per stop, as the app publishes)
-    async function openRun(id, key){
-      const r = RUNS.runs[id];
-      if (typeof r === "string") return decRaw(r, key);
-      const head = await decRaw(r.h, await subKey(key, "head")), list = head.list, sm = {}; list.places = [];
-      for (const [num, blob] of r.s){ const o = await decRaw(blob, await subKey(key, "stop:" + num)); o.places.forEach(p => { delete p.stopNo; list.places.push(p); }); Object.assign(sm, o.sm || {}); }
-      return {list, sm};
-    }
-    const curLists = [], SMALL = {};
-    for (const id of RUNS.order){ if (!K.keys[id]) continue; const o = await openRun(id, K.keys[id]); curLists.push(o.list); Object.assign(SMALL, o.sm || {}); }
-    const S = {...meta, lists: curLists};
-    const priv = {};
-    // index the current pins so locations, site maps and IDs carry over
-    const all = []; S.lists.forEach(l => l.places.forEach(p => all.push({l, p, full: priv[p.id] || p.note})));
-    const idx = {named: {}, start: {}, end: {}, plain: {}};
-    all.forEach(x => {
-      const nt = x.full || "";
-      let m = /^#\s*\d+\s*(Start|End)\s*\(([^)]*)\)/.exec(nt);
-      if (m){ (idx[m[1].toLowerCase()][norm(m[2])] ||= []).push(x); return; }
-      m = /^#\s*\d+\s+([A-Za-z].*?)\s+-\s/.exec(nt);
-      if (m){ (idx.named[norm(m[1])] ||= []).push(x); return; }
-      (idx.plain[norm(x.p.name)] ||= []).push(x);
-    });
-    const used = new Set();
-    const findOld = (pin, listName) => {
-      const arr = (idx[pin.kind][pin.key] || []).filter(x => !used.has(x.p.id));
-      return arr.find(x => x.l.name === listName) || arr[0] || null;
-    };
+    await loadRules(rulesBytes);
+    const site = await C.openSite({keysBuf, meta, runs, pw: PW});
 
     say("Reading the list of SALT runs\u{2026}");
     const home = new DOMParser().parseFromString(await (await fetch("HomeBase.php", {credentials: "include", cache: "no-store"})).text(), "text/html");
     const sel = [...home.querySelectorAll("form")].find(f => f.querySelector("input[name=routeType][value=Salt]"));
     if (!sel){ const e = new Error("Couldn't find the SALT run list. Are you still logged in to the snow database?"); e.loggedOut = true; throw e; }
-    const runs = [...sel.querySelectorAll("select[name=routeNum] option")].filter(o => o.value !== "999999" && !/^_/.test(o.text.trim())).map(o => ({num: o.value, name: o.text.trim()}));
-    if (!runs.length) throw new Error("The snow database listed no SALT runs. Nothing was changed.");
-    say(`Found ${runs.length} runs.`);
-
-    const newLists = [], summary = [], geocodeQ = [];
-    for (const r of runs){
+    const list = [...sel.querySelectorAll("select[name=routeNum] option")].filter(o => o.value !== "999999" && !/^_/.test(o.text.trim())).map(o => ({num: o.value, name: o.text.trim()}));
+    if (!list.length) throw new Error("The snow database listed no SALT runs. Nothing was changed.");
+    say(`Found ${list.length} runs.`);
+    const dbRuns = [];
+    for (const r of list){
       const html = await (await fetch("RoutePrint.php", {method: "POST", credentials: "include", headers: {"Content-Type": "application/x-www-form-urlencoded"},
         body: `routeType=Salt&routeNum=${encodeURIComponent(r.num)}&cmdSubmit=Master+List`})).text();
       const doc = new DOMParser().parseFromString(html, "text/html");
       const rows = [...doc.querySelectorAll("table")].filter(t => t.rows[0] && t.rows[0].cells[0] && t.rows[0].cells[0].textContent.trim() === "#")
         .flatMap(t => [...t.rows].slice(1).map(tr => [...tr.cells].map(c => c.textContent.replace(/\s+/g, " ").trim()))).filter(c => c.length >= 10 && c[0]);
       const xml = new DOMParser().parseFromString(await (await fetch(`GMapgenxml.php?routeNum=${encodeURIComponent(r.num)}&routeType=Salt`, {credentials: "include"})).text(), "text/xml");
-      const coords = {}; [...xml.getElementsByTagName("marker")].forEach(m => { const la = +m.getAttribute("lat"), ln = +m.getAttribute("lng"); if (la && ln) coords[norm(m.getAttribute("address"))] ||= [la, ln]; });
-      const listName = `${r.name} ${SEASON}`;
-      const old = S.lists.find(l => l.name === listName) || S.lists.find(l => l.name.startsWith(r.name));
-      const places = [];
-      rows.forEach(row => stopPins(row).forEach(pin => {
-        const o = findOld(pin, old ? old.name : listName);
-        let p;
-        if (o){ used.add(o.p.id); p = {...o.p, name: o.p.name || pin.name, note: pin.note}; p._was = o; }
-        else {
-          const c = coords[norm(pin.loc)] || null;
-          p = {id: uid(), name: pin.name, address: "", note: pin.note, lat: c ? c[0] : null, lng: c ? c[1] : null};
-          if (!c) geocodeQ.push(p); p._new = true;
-        }
-        places.push(p);
-      }));
-      // changes for this run
-      const oldPl = old ? old.places : [];
-      const added = places.filter(p => p._new || (p._was && p._was.l !== old)).map(p => p.name);
-      const keep = new Set(places.map(p => p.id));
-      const removed = oldPl.filter(p => !keep.has(p.id)).map(p => p.name);
-      const commonOld = oldPl.filter(p => keep.has(p.id)).map(p => p.id), commonNew = places.filter(p => commonOld.includes(p.id)).map(p => p.id);
-      const reordered = commonOld.join() !== commonNew.join();
-      const noteCh = places.filter(p => p._was && (p._was.full || "") !== p.note).length;
-      summary.push({name: listName, added, removed, reordered, noteCh, isNew: !old, before: oldPl.length, after: places.length});
-      newLists.push({id: old ? old.id : uid(), name: listName, color: old ? old.color : "#1a73e8", visible: true, places});
-      say(`\u{2022} ${listName}: ${places.length} pins`);
+      dbRuns.push({num: r.num, name: r.name, stops: rows.map(C.rowToStop),
+        markers: [...xml.getElementsByTagName("marker")].map(m => ({address: m.getAttribute("address"), lat: m.getAttribute("lat"), lng: m.getAttribute("lng")}))});
     }
-
-    // find locations for brand-new addresses
-    if (geocodeQ.length){
-      say(`Finding locations for ${geocodeQ.length} new address${geocodeQ.length === 1 ? "" : "es"}\u{2026}`);
-      for (const p of geocodeQ){
-        try {
-          const j = await (await fetch(`https://photon.komoot.io/api/?limit=1&lat=43.7&lon=-79.4&q=${encodeURIComponent(p.name.replace(/\s*\((ABS|TV)\)$/, "") + ", Toronto, Ontario")}`)).json();
-          const f = j.features && j.features[0];
-          if (f && f.geometry){ p.lng = +f.geometry.coordinates[0].toFixed(6); p.lat = +f.geometry.coordinates[1].toFixed(6); p._guess = true;
-            const pr2 = f.properties || {}; p.address = [[pr2.housenumber, pr2.street].filter(Boolean).join(" "), pr2.city, pr2.state, pr2.postcode].filter(Boolean).join(", "); }
-        } catch(e){}
-        await new Promise(r => setTimeout(r, 400));
-      }
-    }
-
-    newLists.forEach(l => l.places.forEach(p => { delete p._was; delete p._new; }));
-    const flagged = []; newLists.forEach(l => l.places.forEach(p => { if (p._guess || p.lat == null) flagged.push({run: l.name, name: p.name, none: p.lat == null}); delete p._guess; }));
-    const changed = summary.filter(s => s.isNew || s.added.length || s.removed.length || s.reordered || s.noteCh);
-    const removedRuns = S.lists.filter(l => !newLists.some(n => n.id === l.id)).map(l => l.name);
-    return {K, meta, RUNS, SMALL, newLists, summary, changed, removedRuns, flagged, at: Date.now()};
+    const res = await C.diff(site, dbRuns, {season: SEASON, log: say});
+    res.big = C.classify(res, RULES);
+    SITEDATA = site;
+    return res;
   }
 
-  // Changes too big to publish without a person looking first
-  function bigReasons(res){
-    const why = [];
-    if (res.removedRuns.length) why.push(`run${res.removedRuns.length === 1 ? "" : "s"} removed: ${res.removedRuns.join(", ")}`);
-    res.changed.filter(s => s.isNew).forEach(s => why.push(`new run: ${s.name} (assign it to drivers)`));
-    res.changed.filter(s => !s.isNew && s.after === 0).forEach(s => why.push(`${s.name} would have no stops`));
-    res.changed.filter(s => !s.isNew && s.after && (s.removed.length >= 5 || s.removed.length > s.before * 0.25)).forEach(s => why.push(`${s.name}: ${s.removed.length} of ${s.before} pins removed`));
-    const before = res.summary.reduce((a, s) => a + s.before, 0), after = res.summary.reduce((a, s) => a + s.after, 0);
-    if (before && after < before * 0.9) why.push(`pins across all runs drop from ${before} to ${after}`);
-    return why;
-  }
-
-  // ---------- build files (v2, the same format the app's Publish uses) ----------
-  async function buildFiles(res){
-    const {K, meta, SMALL, newLists} = res;
-    let dirty = false; const runsOut = {v: 2, order: [], runs: {}};
-    for (const l of newLists){
-      if (!K.keys[l.id]){ K.keys[l.id] = newKey(); dirty = true; }
-      const head = JSON.parse(JSON.stringify(l)); delete head.places; head.visible = true;
-      const groups = new Map();
-      l.places.forEach((p, i) => { const num = stopNum(p, i); if (!groups.has(num)) groups.set(num, []); groups.get(num).push({...p, stopNo: num}); });
-      const pieces = [];
-      for (const [num, places] of groups){
-        const sm = {}; places.forEach(p => { if (p.smimg && SMALL[p.smimg]) sm[p.smimg] = SMALL[p.smimg]; });
-        pieces.push([num, await encRaw({places, sm}, await subKey(K.keys[l.id], "stop:" + num))]);
-      }
-      runsOut.order.push(l.id); runsOut.runs[l.id] = {h: await encRaw({list: head}, await subKey(K.keys[l.id], "head")), s: pieces};
-    }
-    const now = Date.now();
-    const files = [["runs.enc", JSON.stringify(runsOut)], ["meta.json", JSON.stringify({...meta, publishedAt: now, savedAt: now})]];
-    if (dirty) files.push(["keys.enc", await encPack({keys: K.keys, logKey: K.logKey}, PW)]);
-    return {files, newRun: dirty};
-  }
-  const describe = res => res.changed.map(s => s.isNew ? `${s.name} (new)` : `${s.name}: ${[s.added.length && `+${s.added.length}`, s.removed.length && `\u{2212}${s.removed.length}`, s.reordered && "order", s.noteCh && `${s.noteCh} notes`].filter(Boolean).join(" ")}`)
-    .concat(res.removedRuns.map(n => `${n} (removed)`));
   async function publish(res, auto){
     if (!TOKEN) throw new Error("No GitHub token, so download the files instead.");
-    const {files, newRun} = await buildFiles(res);
-    const msg = `${auto ? "Auto-sync" : "Sync"} salt routes from snow database: ${res.changed.length + res.removedRuns.length} run(s) changed\n\n` + describe(res).join("\n");
-    await ghCommit(files, msg);
+    const {files, newRun} = await C.buildFiles(res, SITEDATA, PW);
+    const list = C.describe(res);
+    await ghCommit(files, `${auto ? "Auto-sync" : "Sync"} salt routes from snow database: ${list.length} change(s)\n\n` + list.join("\n"));
     return {newRun};
   }
   async function download(res){
-    const {files, newRun} = await buildFiles(res);
-    files.forEach(([name, data], i) => setTimeout(() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type: name.endsWith(".enc") && typeof data !== "string" ? "application/octet-stream" : "application/json"})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); }, i * 700));
+    const {files, newRun} = await C.buildFiles(res, SITEDATA, PW);
+    files.forEach(([name, data], i) => setTimeout(() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type: typeof data === "string" ? "application/json" : "application/octet-stream"})); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); }, i * 700));
     return {newRun};
   }
 
   // ---------- show changes ----------
   function showResult(res, fromAuto){
-    last = res;
-    const any = res.changed.length || res.removedRuns.length, big = bigReasons(res);
-    $("#rsOut").innerHTML = `<h3 style="margin:16px 0 6px">${any ? "Changes found" : "\u{2713} Everything already matches the database"}${fromAuto ? ` <span style="font-weight:400;color:#6b7385;font-size:14px">(automatic check, ${clock(res.at)})</span>` : ""}</h3>
+    const big = res.big || [];
+    $("#rsOut").innerHTML = `<h3 style="margin:16px 0 6px">${res.any ? (big.length ? "Big changes found" : "Small changes found") : "\u{2713} Everything already matches the database"}${fromAuto ? ` <span style="font-weight:400;color:#6b7385;font-size:14px">(automatic check, ${clock(res.at)})</span>` : ""}</h3>
       ${big.length ? `<div style="background:#fce8e6;border:1px solid #f4c7c3;border-radius:10px;padding:8px 12px;margin:8px 0"><b>Big change, please check before publishing:</b><br>${big.map(esc).join("<br>")}</div>` : ""}
       ${res.changed.map(s => `<div style="border:1px solid #e3e6ec;border-radius:10px;padding:8px 12px;margin:6px 0"><b>${esc(s.name)}</b>${s.isNew ? " <span style='color:#188038'>(new run)</span>" : ""}
         ${s.added.length ? `<div style="color:#188038">\u{FF0B} ${s.added.length} added: ${s.added.map(esc).join(", ")}</div>` : ""}
@@ -387,7 +241,7 @@
         ${s.reordered ? `<div>\u{2195} Stop order changed</div>` : ""}${s.noteCh ? `<div>\u{270E} ${s.noteCh} note${s.noteCh === 1 ? "" : "s"} updated</div>` : ""}</div>`).join("")}
       ${res.removedRuns.length ? `<div style="color:#c5221f;margin:6px 0">Runs no longer in the database: ${res.removedRuns.map(esc).join(", ")}</div>` : ""}
       ${res.flagged.length ? `<div style="background:#fef7e0;border:1px solid #f9e29c;border-radius:10px;padding:8px 12px;margin:10px 0"><b>Check these pins after publishing</b> (Admin \u{2192} Edit \u{2192} \u{1F4CD} Set on map):<br>${res.flagged.map(f => `${esc(f.run)}: ${esc(f.name)} ${f.none ? "<b>(no location found)</b>" : "(location guessed)"}`).join("<br>")}</div>` : ""}
-      ${any ? (TOKEN
+      ${res.any ? (TOKEN
         ? `<button id="rsPub" style="${BTN};background:#188038;color:#fff">\u{2B06} Publish to site</button> <a href="#" id="rsDl" style="margin-left:10px;font-size:14px">or download the files</a>`
         : `<button id="rsDl" style="${BTN};background:#188038;color:#fff">\u{2B07} Download the files</button>
            <p style="font-size:14px">Then upload the downloaded files (<b>runs.enc</b>, <b>meta.json</b>, and <b>keys.enc</b> if there's a new run) on the <a href="https://github.com/${OWNER}/${REPO}/upload/${BRANCH}" target="_blank" rel="noopener">GitHub upload page</a> and click Commit changes. Add a GitHub token above to skip this step next time.</p>`) : ""}`;
@@ -409,7 +263,7 @@
     };
   }
 
-  // ---------- automatic checking ----------
+  // ---------- automatic checking (optional) ----------
   $("#rsAuto").onchange = () => {
     if (!$("#rsAuto").checked){ stopAuto(); setStatus("Automatic checking is off."); return; }
     if (!PW){ $("#rsAuto").checked = false; setStatus("Enter the admin password and click Start sync first."); $("#rsPw").focus(); return; }
@@ -421,27 +275,23 @@
     window.onbeforeunload = () => "Salt route auto-sync is running in this tab.";
     paintBadge();
   }
-  function stopAuto(){ clearTimeout(timer); timer = null; window.onbeforeunload = null; if ($("#rsAuto")) $("#rsAuto").checked = false; paintBadge(); }
+  function stopAuto(){ clearTimeout(timer); timer = null; window.onbeforeunload = null; $("#rsAuto").checked = false; paintBadge(); }
   async function tick(){
     if (busy){ schedule(); return; }
     busy = true; setStatus(`Checking\u{2026} (${clock(Date.now())})`);
     try {
       const res = await analyze(false);
-      const any = res.changed.length || res.removedRuns.length;
-      if (!any){ setStatus(`Last check ${clock(res.at)}: no changes. Next ${clock(Date.now() + cfg.every * 60000)}.`); }
-      else {
-        const big = bigReasons(res);
-        if (cfg.mode === "publish" && TOKEN && !big.length){
-          const r = await publish(res, true);
-          showResult(res, true);
-          const pb = $("#rsPub"); if (pb){ pb.disabled = true; pb.textContent = "\u{2713} Published automatically"; }
-          log(`\u{2713} Auto-published ${describe(res).length} run change(s) at ${clock(Date.now())}: ${describe(res).join("; ")}` + (r.newRun ? " New run: assign it to drivers." : ""));
-          setStatus(`Auto-published ${clock(Date.now())}. Next check ${clock(Date.now() + cfg.every * 60000)}.`);
-          if (res.flagged.length) flag(true);
-        } else {
-          showResult(res, true); flag(true);
-          setStatus(`Changes found ${clock(res.at)}: ${big.length ? "big change, waiting for you" : "waiting for you to publish"}.`);
-        }
+      if (!res.any){ setStatus(`Last check ${clock(res.at)}: no changes. Next ${clock(Date.now() + cfg.every * 60000)}.`); }
+      else if (cfg.mode === "publish" && TOKEN && !res.big.length){
+        const r = await publish(res, true);
+        showResult(res, true);
+        const pb = $("#rsPub"); if (pb){ pb.disabled = true; pb.textContent = "\u{2713} Published automatically"; }
+        log(`\u{2713} Auto-published at ${clock(Date.now())}: ${C.describe(res).join("; ")}` + (r.newRun ? " New run: assign it to drivers." : ""));
+        setStatus(`Auto-published ${clock(Date.now())}. Next check ${clock(Date.now() + cfg.every * 60000)}.`);
+        if (res.flagged.length) flag(true);
+      } else {
+        showResult(res, true); flag(true);
+        setStatus(`Changes found ${clock(res.at)}: ${res.big.length ? "big change, waiting for you" : "waiting for you to publish"}.`);
       }
     } catch(e){
       log("\u{26A0} Automatic check failed: " + e.message);
@@ -452,6 +302,6 @@
     if (timer) schedule();
   }
 
-  // Keep the snow database login alive between checks (the checks themselves also do this)
+  // Keep the snow database session alive between checks
   setInterval(() => { if (timer) fetch("HomeBase.php", {credentials: "include", cache: "no-store"}).catch(() => {}); }, 10 * 60000);
 })();
