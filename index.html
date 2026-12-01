@@ -150,13 +150,15 @@
   body.crew .crew-out-only{display:none!important}
   .donebtn{border:1.5px solid #188038;color:#188038;background:#fff;border-radius:10px;min-width:44px;min-height:40px;padding:6px 10px;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
   .donebtn.on{background:#188038;color:#fff}
+  .donebtn.playsub{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:3px 5px;font-size:10.5px}
+  .donebtn.playsub i{font-style:normal;font-size:17px}
   body.helperlook .pa-timer, body.helperlook .pa-photo, body.helperlook .pa-done, body.helperlook #nvTimer, body.helperlook #nvPhoto,
   body.helperlook .donebtn, body.helperlook .photobtn, body.helperlook #refillBtn{display:none!important}
   .donebtn.run{background:#d93025;border-color:#d93025;color:#fff;font-variant-numeric:tabular-nums}
   .actcol{display:flex;flex-direction:column;gap:6px;align-items:stretch}
   .drivebtn{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;border:1.5px solid #1a73e8;background:#1a73e8;color:#fff!important;border-radius:10px;min-width:44px;min-height:40px;padding:3px 4px;font:700 11px system-ui,sans-serif;text-decoration:none!important;cursor:pointer;white-space:nowrap}
   .drivebtn i{font-style:normal;font-size:17px}
-  .pop-acts .drivebtn{flex:1 1 100%;flex-direction:row;gap:6px;min-height:42px;font-size:15px}
+  .pop-acts .drivebtn{flex:1 1 100%;flex-direction:row;gap:6px;min-height:42px;font-size:15px;background:#1a73e8!important;border-color:#1a73e8!important;color:#fff!important}
   .photobtn{border:1.5px solid #1a73e8;color:#1a73e8;background:#fff;border-radius:10px;min-width:44px;min-height:38px;padding:4px 8px;font-size:17px;cursor:pointer}
   @media (max-width:760px){ .photo-body,.photo-body img,.photo-body iframe{height:120px} }
   body.lay-mobile .photo-body, body.lay-mobile .photo-body img, body.lay-mobile .photo-body iframe{height:120px}
@@ -343,7 +345,7 @@
     // popup
     "Street View": "Street View", "Aerial": "Aéreo", "Street View ↗": "Street View ↗", "Loading Street View…": "Cargando Street View…",
     "Open in Google Maps ↗": "Abrir en Google Maps ↗", "📄 Site map": "📄 Plano del sitio", "Satellite": "Satélite", "Satellite + labels": "Satélite + nombres",
-    "▶ Start service": "▶ Iniciar servicio", "🚗 Drive": "🚗 Ir", "📍 While this app is open, your location is shared with the office.": "📍 Mientras esta app está abierta, su ubicación se comparte con la oficina.", "📍 Your location is shared with the office while this app is open.": "📍 Su ubicación se comparte con la oficina mientras esta app está abierta.", "Voice on": "Voz activada", "🚗 Drive here": "🚗 Ir aquí", "Drive here from where you are": "Ir aquí desde donde está", "✓ Record Progress": "✓ Registrar avance", "✓ Recorded · undo": "✓ Registrado · deshacer", "📷 Photo": "📷 Foto",
+    "▶ Start service": "▶ Iniciar servicio", "🚗 Drive": "🚗 Ir", "Submit Work": "Enviar trabajo", "Submit": "Enviar", "Work": "trabajo", "📍 While this app is open, your location is shared with the office.": "📍 Mientras esta app está abierta, su ubicación se comparte con la oficina.", "📍 Your location is shared with the office while this app is open.": "📍 Su ubicación se comparte con la oficina mientras esta app está abierta.", "Voice on": "Voz activada", "🚗 Drive here": "🚗 Ir aquí", "Drive here from where you are": "Ir aquí desde donde está", "✓ Record Progress": "✓ Registrar avance", "✓ Recorded · undo": "✓ Registrado · deshacer", "📷 Photo": "📷 Foto",
     // record progress form
     "Work completed": "Trabajo realizado", "Materials": "Materiales", "Comments": "Comentarios", "✓ Save": "✓ Guardar", "Cancel": "Cancelar", "Save": "Guardar",
     "Bulk Salt Used": "Sal a granel usada", "Salt Bags Used": "Bolsas de sal usadas", "Ice Melt Bags Used": "Bolsas de derretidor de hielo usadas",
@@ -507,7 +509,7 @@
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 c</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 e</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -912,7 +914,7 @@ function placeCard(l,p,i,others){
         <div class="actcol">${driveBtn(p)}${(() => { const t0 = timerGet(l, stopNum(p, i));
           return isDone && !t0 ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
-            : `<button class="donebtn" data-done="${p.id}" title="Start service">▶</button>`; })()}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload a photo">📷</button>` : ""}</div>
+            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>Submit<br>Work</button>`; })()}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload a photo">📷</button>` : ""}</div>
         <button class="icon" data-up="${p.id}" title="Move up" ${i===0?"disabled":""}>▲</button>
         <button class="icon" data-down="${p.id}" title="Move down" ${i===l.places.length-1?"disabled":""}>▼</button>
         <button class="icon" data-edit="${p.id}" title="Edit">✎</button>
@@ -1162,6 +1164,20 @@ function sendHelperPin(h, driverName, back){
 }
 // ---------- Shift: Start shift / End shift (drivers & helpers); where each happened goes in the Map cell ----------
 const SHIFT = "routemaps:shift";
+// While a shift is on, keep the screen awake so the app stays open and keeps sending its location.
+// Phones drop this lock whenever the app is hidden, so it's taken again when the app comes back.
+const AWAKE = {lock: null, busy: false};
+async function shiftAwake(){
+  const on = !!lsGet(SHIFT) && !document.hidden && "wakeLock" in navigator;
+  if (on && !AWAKE.lock && !AWAKE.busy){
+    AWAKE.busy = true;
+    try { AWAKE.lock = await navigator.wakeLock.request("screen"); AWAKE.lock.addEventListener("release", () => { AWAKE.lock = null; }); } catch(e){ AWAKE.lock = null; }
+    AWAKE.busy = false;
+  } else if (!lsGet(SHIFT) && AWAKE.lock){ try { await AWAKE.lock.release(); } catch(e){} AWAKE.lock = null; }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) shiftAwake(); });
+setInterval(shiftAwake, 30000);
+setTimeout(shiftAwake, 1500);
 const shiftNow = () => lsGet(SHIFT);
 function shiftBtnHtml(){
   if (!ACCESS || ACCESS.role !== "crew") return "";
@@ -1178,7 +1194,7 @@ function wireShift(){
       b.disabled = true; b.textContent = "Starting…";
       const g = await gpsNow();
       const ns = {t: Date.now(), lat: g ? +g.lat.toFixed(6) : "", lng: g ? +g.lng.toFixed(6) : ""};
-      lsSet(SHIFT, ns);
+      lsSet(SHIFT, ns); shiftAwake();
       logEvent("shiftstart", null, null, "", "", {shift: ns, t: ns.t, pos: g || undefined, noGps: !g});
       toast("▶ Shift started" + (g ? "" : " (no GPS fix, location not recorded)"), 3000); return redraw();
     }
@@ -1189,7 +1205,7 @@ function wireShift(){
     const d = $("#dlg"); if (!d.open) d.showModal(); $("#seNo").onclick = () => d.close();
     $("#seYes").onclick = async () => { $("#seYes").disabled = true; $("#seYes").textContent = "Ending…";
       await logEvent("shiftend", null, null, "", "", {shift: sh});
-      localStorage.removeItem(SHIFT); d.close(); toast("■ Shift ended", 3000); redraw(); };
+      localStorage.removeItem(SHIFT); shiftAwake(); d.close(); toast("■ Shift ended", 3000); redraw(); };
   };
 }
 // ---------- Salt refill counter (per shift; each refill goes to the log with GPS) ----------
