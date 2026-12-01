@@ -506,7 +506,7 @@
         <button data-act="lay-desktop"><span class="chk" data-chk="desktop"></span>Desktop</button>
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-11-30 b</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-01 a</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -880,20 +880,23 @@ function detailView(l){
     <div id="places">${l.places.map((p,i) => placeCard(l,p,i,others)).join("")}</div>
     ${l.places.length ? `<div class="hint edit-hint">Drag ⋮⋮ (or use ▲▼) to change order. Drag a pin on the map to move it.</div>` : `<div class="hint">Search above or drop a pin to add the first place.</div>`}`;
 }
-// 🚗 opens Google Maps turn-by-turn from where the phone is now to this property
-const driveUrl = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=driving&dir_action=navigate`;
-const driveBtn = (p, label) => hasLoc(p) ? `<a class="drivebtn" data-drive="${p.id}" href="${driveUrl(p)}" target="_blank" rel="noopener" title="Drive here from where you are">${label || "<i>🚗</i>Drive"}</a>` : "";
-// Tapping a property's 🚗 Drive also presses ▶ Start service for it (Google Maps still opens)
+// 🚗 starts the app's own Drive (turn-by-turn) from where the phone is now to this property
+const driveBtn = (p, label) => hasLoc(p) ? `<button type="button" class="drivebtn" data-drive="${p.id}" title="Drive here from where you are">${label || "<i>🚗</i>Drive"}</button>` : "";
+// Tapping a property's 🚗 Drive opens the app's Drive mode heading to that property, and presses ▶ Start service for it
 document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest(".drivebtn[data-drive]"); if (!a) return;
-  e.stopPropagation();
-  const f = findPlace(a.dataset.drive); if (!f || !logUrl() || VIEW_ONLY) return;
+  e.preventDefault(); e.stopPropagation();
+  const f = findPlace(a.dataset.drive); if (!f) return;
   const num = stopNum(f.place, f.index);
-  if (getDone(f.list).has(num) || timerGet(f.list, num)) return;
-  timerStart(f.list, num);
-  document.querySelectorAll(`[data-ptimer="${f.place.id}"]`).forEach(b => b.outerHTML = timerBtnHtml(f.list, num, `type="button" class="pa-timer" data-ptimer="${f.place.id}"`));
-  setTimeout(() => { renderSide(); }, 50);
-  toast("⏱ Service started at stop " + num);
+  if (logUrl() && !VIEW_ONLY && !getDone(f.list).has(num) && !timerGet(f.list, num)){ timerStart(f.list, num); toast("⏱ Service started at stop " + num); }
+  try { map.closePopup(); } catch(err){}
+  if (NAV.on && NAV.list && NAV.list.id === f.list.id){                       // already driving this run: head to this stop instead
+    const i = navStops(f.list).findIndex(st => st.target && st.places.some(p => p.id === f.place.id));
+    if (i >= 0){ NAV.idx = i; NAV.arrivedAt = null; NAV.route = null; drawNav(); navUI("Getting directions…"); fetchRoute(); }
+    return;
+  }
+  if (NAV.on) stopNav();
+  ui.selPlace = f.place.id; driveRun(f.list);
 }, true);
 function placeCard(l,p,i,others){
   const editing = ui.editPlace === p.id, isDone = getDone(l).has(stopNum(p, i));
@@ -1615,18 +1618,8 @@ async function refreshAccess(){
   if (IS_HELPER && (j.canSubmit !== false) !== (ACCESS.canSubmit !== false)){ toast(j.canSubmit === false ? "Your driver set you to view only" : "You can now record work", 3000); setTimeout(() => location.reload(), 1500); return; }
   if (!same){ if (NAV.on) RELOAD_AFTER_NAV = true; else { toast("The office updated your runs", 2500); setTimeout(() => location.reload(), 1500); } }
 }
-// PIN re-check: every ~2 min, spread out so phones don't all hit the office script at the same moment.
-// Each phone waits 1.5–2.5 min between checks (random), and checks when the app is reopened
-// (after a short random wait) unless it already checked in the last 30 seconds.
-let lastAccessCheck = 0;
-const checkAccess = () => { lastAccessCheck = Date.now(); return refreshAccess(); };
-(function scheduleAccess(){
-  setTimeout(async () => { try { await checkAccess(); } catch(e){} scheduleAccess(); }, 90000 + Math.random() * 60000);
-})();
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible" || Date.now() - lastAccessCheck < 30000) return;
-  setTimeout(() => { if (Date.now() - lastAccessCheck >= 30000) checkAccess(); }, Math.random() * 5000);
-});
+setInterval(refreshAccess, 120000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshAccess(); });
 
 // ---------- Settings (admin) ----------
 const SYNC_BOOKMARKLET = `javascript:(()=>{const s=document.createElement('script');s.charset='utf-8';s.src='${HOSTED}sync.js?'+Date.now();document.body.appendChild(s)})()`;
