@@ -77,6 +77,8 @@
   .scope-head{font-weight:600}
   .scope-notes{margin-top:3px}
   .scope b,.sbline b,#side.focusing .place-body .scope b,#side.focusing .place-body .sbline b{font-size:inherit!important;line-height:inherit}
+  .saltico{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;margin-right:5px;background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M6 13h20l-2 15H8z' fill='%23f5b301' stroke='%236b4a00' stroke-width='1.6' stroke-linejoin='round'/><path d='M3.5 8.5l25-3 1 5-25 3z' fill='%23ffd23f' stroke='%236b4a00' stroke-width='1.6' stroke-linejoin='round'/><rect x='9.5' y='16.5' width='13' height='6.5' rx='1.2' fill='%23fff'/><text x='16' y='21.7' font-size='5.2' font-family='Arial' font-weight='bold' text-anchor='middle' fill='%236b4a00'>SALT</text></svg>") center/contain no-repeat}
+  body.sec-nosalt #refillBtn,body.sec-nosalt #newList,body.sec-nosalt .list-item .handle,body.sec-nosalt .edit-hint{display:none!important}
   .sbline{margin-top:4px;font-size:.95em;color:#3c4352;background:#f1f3f4;border-radius:8px;padding:2px 8px;display:inline-block;white-space:nowrap}
   .sbline b,.scope-notes b{display:inline!important}
   #side.focusing .sbline{font-size:19px;padding:4px 10px}
@@ -379,7 +381,7 @@
     "Street View": "Street View", "Aerial": "Aéreo", "Street View ↗": "Street View ↗", "Loading Street View…": "Cargando Street View…",
     "Open in Google Maps ↗": "Abrir en Google Maps ↗", "📄 Site map": "📄 Plano del sitio", "Satellite": "Satélite", "Satellite + labels": "Satélite + nombres",
     "▶ Start service": "▶ Iniciar servicio", "▶ Submit Work": "▶ Enviar trabajo", "🚗 Drive": "🚗 Ir", "1. Bin size": "1. Tamaño del contenedor", "2. Service": "2. Servicio", "3. Material": "3. Material", "4. Payment (COD)": "4. Pago (contra entrega)", "optional": "opcional",
-    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "🧂 Salt Box Count:": "🧂 Cajas de sal:", "Notes:": "Notas:", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
+    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "1. Number of lifts": "1. Número de levantamientos", "2. Number of bags": "2. Número de bolsas", "3. Photos and comments": "3. Fotos y comentarios", "How many lifts?": "¿Cuántos levantamientos?", "How many bags?": "¿Cuántas bolsas?", "East-West Commercial": "East-West Comercial", "🚚 Assign routes": "🚚 Asignar rutas", "👷 Helpers": "👷 Ayudantes", "Salt Box Count:": "Cajas de sal:", "Notes:": "Notas:", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
     "Placement": "Colocación", "Pick-Up": "Recogida", "Exchange": "Cambio", "Dump & Return": "Vaciar y regresar", "Garbage/Junk": "Basura/Desechos", "Inert": "Inerte", "Other": "Otro", "Weight & Load": "Peso y carga", "Dirt": "Tierra", "Brick": "Ladrillo", "Concrete": "Concreto", "Bulk": "Voluminoso", "Mixed": "Mixto", "Waste": "Desechos", "Custom bin size": "Tamaño personalizado", "Mixed: is it Waste or Inert?": "Mixto: ¿desechos o inerte?", "Custom bin size (e.g. 30 yd)": "Tamaño personalizado (ej. 30 yd)",
     "What material?": "¿Qué material?", "Amount collected": "Monto cobrado", "Required before you can submit": "Obligatorio para enviar", "Comments for the office (optional)": "Comentarios para la oficina (opcional)", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
     "That passcode isn't right. Check it and try again.": "Ese código no es correcto. Revíselo e intente de nuevo.", "Too many wrong tries. Wait 10 minutes and try again.": "Demasiados intentos. Espere 10 minutos e intente de nuevo.",
@@ -426,7 +428,7 @@
     "Search failed. Check your connection.": "La búsqueda falló. Revise su conexión.", "This route has no mapped stops": "Esta ruta no tiene paradas en el mapa",
     "Close": "Cerrar", "▶ Start shift": "▶ Iniciar turno", "■ End your shift?": "■ ¿Terminar su turno?", "End shift": "Terminar turno", "Keep working": "Seguir trabajando",
     "Where you start and end your shift is saved to the office log.": "El lugar donde inicia y termina su turno se guarda en el registro de la oficina.", "Others": "Otros", "🎫 Others": "🎫 Otros", "＋ Add other": "＋ Agregar otro", "Skip": "Omitir", "Drivers & helpers: enter your PIN.": "Conductores y ayudantes: escriban su PIN.", "Your PIN": "Su PIN", "Can record work": "Puede registrar trabajo",
-    "What can they do?": "¿Qué puede hacer?", "👀 View only": "👀 Solo ver", "✍️ View & record work": "✍️ Ver y registrar trabajo", "📤 Send sign-in": "📤 Enviar acceso", "🧂 Refills": "🧂 Recargas", "🧂 Salt refill": "🧂 Recarga de sal", "refills this shift": "recargas en este turno", "＋ Record a refill": "＋ Registrar una recarga", "− Undo last": "− Deshacer la última",
+    "What can they do?": "¿Qué puede hacer?", "👀 View only": "👀 Solo ver", "✍️ View & record work": "✍️ Ver y registrar trabajo", "📤 Send sign-in": "📤 Enviar acceso", "Refills": "Recargas", "Salt refill": "Recarga de sal", "refills this shift": "recargas en este turno", "＋ Record a refill": "＋ Registrar una recarga", "− Undo last": "− Deshacer la última",
     "Each refill is saved to the office log with the time and your location.": "Cada recarga se guarda en el registro de la oficina con la hora y su ubicación.", "Salt refills this shift": "Recargas de sal en este turno", "4-digit PIN": "PIN de 4 dígitos", "Sign out (helper)": "Cerrar sesión (ayudante)", "👷 My helpers": "👷 Mis ayudantes", "＋ Add helper": "＋ Agregar ayudante",
     "Add & get PIN": "Agregar y obtener PIN", "Helper's phone number": "Teléfono del ayudante", "Name": "Nombre", "(optional)": "(opcional)", "Number not available. Try again.": "Número no disponible. Intente de nuevo.",
     "Type the helper's 10-digit phone number.": "Escriba el teléfono de 10 dígitos del ayudante.", "That person is already one of your helpers.": "Esa persona ya es uno de sus ayudantes.", "👷 Helpers": "👷 Ayudantes", "(tick who's with you today)": "(marque quién está con usted hoy)",
@@ -516,7 +518,7 @@
     <div class="spacer"></div>
     <button class="btn" id="undoBtn" title="Undo (Ctrl+Z)">↶ <span class="hide-sm">Undo</span></button>
     <span id="shiftWrap"></span>
-    <button class="btn" id="refillBtn" title="Salt refills this shift">🧂 Refills <b id="refillN">0</b></button>
+    <button class="btn" id="refillBtn" title="Salt refills this shift"><span class="saltico"></span>Refills <b id="refillN">0</b></button>
     <div class="vseg" id="viewSeg" role="group" aria-label="Show the map or the list"><button type="button" data-vm="map">🗺️ Map</button><button type="button" data-vm="list">📋 List</button></div>
     <label class="btn" id="lineWrap" title="Draw lines between stops in order"><input type="checkbox" id="lineToggle"> <span class="hide-sm">Route lines</span></label>
     <div class="menu" id="fileMenu">
@@ -547,12 +549,14 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 w</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 x</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
     <button class="btn edit-only" id="crewLiveBtn" style="display:none">📍 Crew</button>
     <button class="btn primary edit-only" id="assignBtn" style="display:none;background:#e8710a;border-color:#e8710a">🚛 Assign drivers <span id="assignCheck"></span></button>
+    <button class="btn primary edit-only" id="commAssignBtn" style="display:none;background:#188038;border-color:#188038">🚚 Assign routes</button>
+    <button class="btn edit-only" id="helpersBtn" style="display:none">👷 Helpers</button>
     <input type="file" id="fileInput" accept=".csv,.kml,.geojson,.json,.txt" multiple hidden>
   </header>
   <main>
@@ -627,11 +631,12 @@ function withSb(m, emb){
   m.lists.forEach(l => l.places.forEach(p => { if (sb[p.id] != null) p.sb = sb[p.id]; }));
   return m;
 }
+function isDispLike(){ return window.__SECTION === "disposal" || window.__SECTION === "commercial"; }
 let S = (function load(){
   const fromHash = window.__HASH_MAP;
   if (fromHash) return normalize(fromHash);
   const emb = window.EMBEDDED_MAP ? normalize(window.EMBEDDED_MAP) : null;
-  if (emb && (!ADMIN || window.__SECTION === "disposal")) return emb;   // viewers always see the published routes; disposal is always today's orders
+  if (emb && (!ADMIN || isDispLike())) return emb;   // viewers always see the published routes; disposal is always today's orders
   const lastId = lsGet("routemaps:last");
   const key = "routemaps:" + (emb ? emb.id : lastId);
   const local = lsGet(key);
@@ -652,7 +657,7 @@ let ui = {openList: null, selPlace: null, editPlace: null, results: null, pick: 
 let undoStack = [];
 
 function save(){
-  if (window.__SECTION === "disposal") return;   // disposal orders come from dispatch every minute; nothing to store
+  if (isDispLike()) return;   // disposal orders and commercial routes come from the office sheet; nothing to store
   if (!ADMIN && window.EMBEDDED_MAP) return;   // drivers and viewers never store their own copy of the routes
   S.savedAt = Date.now(); S.savedBy = ADMIN ? "admin" : "";
   lsSet("routemaps:" + S.id, S); lsSet("routemaps:last", S.id);
@@ -666,7 +671,7 @@ function runsSig(){   // changes whenever a run is added, renamed, recoloured, o
   return String(h);
 }
 function scheduleRunsSync(delay){
-  if (window.__SECTION === "disposal" || !ADMIN) return;
+  if (isDispLike() || !ADMIN) return;
   clearTimeout(runsSyncT);
   runsSyncT = setTimeout(async () => {
     if (!ADMIN || !ADMIN_KEYS || !logUrl() || !navigator.onLine) return;   // only when already signed in as admin: never asks for the passcode
@@ -720,7 +725,7 @@ map.on("baselayerchange", e => lsSet(baseKey, e.name));
 L.control.scale({imperial: false}).addTo(map);
 const layer = L.layerGroup().addTo(map);
 const markers = {};
-map.on("moveend", () => { const c = map.getCenter(); S.view = {lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), z: map.getZoom()}; if (window.__SECTION !== "disposal") lsSet("routemaps:" + S.id, S); });
+map.on("moveend", () => { const c = map.getCenter(); S.view = {lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), z: map.getZoom()}; if (!isDispLike()) lsSet("routemaps:" + S.id, S); });
 
 function pinIcon(color, label, dim){
   return L.divIcon({className: "", iconSize: [28,28], iconAnchor: [14,28], popupAnchor: [0,-26],
@@ -929,12 +934,16 @@ function listsView(){
   <div class="hint edit-hint" style="margin-top:12px">Drag ⋮⋮ to reorder. Editing a place never changes its position.</div><div class="hint view-only" style="margin-top:12px">👀 View only. Tap a route to see its stops, drive it or share it.</div>`;
 }
 function bindListsView(){
+  if (window.__SECTION === "commercial"){ let g = null;
+    $("#lists").querySelectorAll(".list-item").forEach(el => { const l = getList(el.dataset.id); if (!l) return;
+      if (l.group !== g){ g = l.group; el.insertAdjacentHTML("beforebegin", `<div class="section-title" style="margin:16px 0 6px;font-size:15px">${esc(g || "Other")}</div>`); }
+      if (ADMIN){ const sm = el.querySelector(".name small"); if (sm) sm.insertAdjacentText("beforeend", " · 👤 " + (l.driver || "No driver yet")); } }); }
   $("#newList").onclick = () => { const id = uid(); commit(() => S.lists.push({id, name: "New list", color: COLORS[S.lists.length % COLORS.length], visible: true, places: []})); ui.openList = id; render(); const t = $(".detail-head input.title"); t && (t.focus(), t.select()); };
   $("#fitAll").onclick = fitAll;
   $("#side").querySelectorAll("[data-open]").forEach(el => el.onclick = () => { ui.openList = el.dataset.open; ui.selPlace = ui.editPlace = null; ui.results = null; render(); fitList(getList(ui.openList)); });
   $("#side").querySelectorAll("[data-vis]").forEach(el => el.onclick = () => commit(() => { const l = getList(el.dataset.vis); l.visible = !l.visible; }, {view: true}));
   $("#side").querySelectorAll("[data-color]").forEach(el => el.onchange = () => commit(() => { getList(el.dataset.color).color = el.value; }));
-  sortables.push(Sortable.create($("#lists"), {disabled: !ADMIN, handle: ".handle", animation: 150, onEnd: e => { if (e.oldIndex === e.newIndex) return; commit(() => { const [x] = S.lists.splice(e.oldIndex, 1); S.lists.splice(e.newIndex, 0, x); }); }}));
+  sortables.push(Sortable.create($("#lists"), {disabled: !ADMIN || isDispLike(), handle: ".handle", animation: 150, onEnd: e => { if (e.oldIndex === e.newIndex) return; commit(() => { const [x] = S.lists.splice(e.oldIndex, 1); S.lists.splice(e.newIndex, 0, x); }); }}));
 }
 function detailView(l){
   const others = S.lists.filter(x => x.id !== l.id);
@@ -998,7 +1007,7 @@ function scopeHtml(p, cls){
   return `<div class="${cls || "note"} scope">${head ? `<div class="scope-head">${esc(head)}</div>` : ""}${items.length ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${notes ? `<div class="scope-notes"><b>Notes:</b> ${esc(notes)}</div>` : ""}</div>`;
 }
 // Salt boxes on the property (from the snow database, read-only)
-const sbHtml = p => p.sb == null || p.sb === "" ? "" : `<div class="sbline">🧂 Salt Box Count: <b>${+p.sb || 0}</b></div>`;
+const sbHtml = p => p.sb == null || p.sb === "" ? "" : `<div class="sbline"><span class="saltico"></span>Salt Box Count: <b>${+p.sb || 0}</b></div>`;
 function placeCard(l,p,i,others){
   const editing = ui.editPlace === p.id, isDone = getDone(l).has(stopNum(p, i));
   return `<div class="place${ui.selPlace===p.id?" sel":""}${isDone?" done":""}" data-id="${p.id}" id="pl-${p.id}">
@@ -1312,14 +1321,14 @@ const refillCount = () => { const r = lsGet(REFILLS) || {}; return r.day === new
 function setRefills(n){ lsSet(REFILLS, {n, day: new Date().toDateString(), since: (ACCESS && ACCESS.signedAt) || 0}); const e = $("#refillN"); if (e) e.textContent = n; }
 function openRefills(){
   const n = refillCount();
-  $("#dlgBody").innerHTML = `<h3>🧂 Salt refill</h3>
+  $("#dlgBody").innerHTML = `<h3><span class="saltico" style="width:1.3em;height:1.3em"></span>Salt refill</h3>
     <div style="text-align:center;margin:6px 0 14px"><div style="font-size:48px;font-weight:800;line-height:1" id="rfBig">${n}</div><small style="color:#6b7385">refills this shift</small></div>
     <button class="btn primary" id="rfAdd" style="width:100%;justify-content:center;min-height:52px;font-size:18px">＋ Record a refill</button>
     <p style="font-size:13.5px;color:#6b7385;margin:8px 0 0">Each refill is saved to the office log with the time and your location.</p>
     <footer><button class="btn" id="rfUndo" ${n ? "" : "disabled"}>− Undo last</button><button class="btn" id="rfClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
   $("#rfClose").onclick = () => d.close();
-  $("#rfAdd").onclick = () => { const k = refillCount() + 1; setRefills(k); logEvent("refill", null, null, "", "", {comment: "Refill #" + k}); toast("🧂 Refill #" + k + " recorded"); d.close(); };
+  $("#rfAdd").onclick = () => { const k = refillCount() + 1; setRefills(k); logEvent("refill", null, null, "", "", {comment: "Refill #" + k}); toast("Salt refill #" + k + " recorded"); d.close(); };
   $("#rfUndo").onclick = () => { const k = refillCount(); if (!k) return; setRefills(k - 1); logEvent("refillundo", null, null, "", "", {comment: "Refill #" + k + " removed"}); toast("Refill #" + k + " removed"); d.close(); };
 }
 // A copy of some lists that is safe to send outside the app (codes hidden).
@@ -1399,7 +1408,7 @@ async function signOutSite(toAdmin){
 // ---------- Publish (admin) ----------
 // Runs tab in the Google Sheet: every run with stops, distance (first to last stop) and driving time
 async function updateRunsSheet(quiet){
-  if (window.__SECTION === "disposal") return;
+  if (isDispLike()) return;
   if (!ADMIN || !logUrl()) return quiet ? null : toast("Set up the completion log first (File → ⚙ Settings).", 4000);
   if (!quiet) toast("Measuring every run… (about a minute)", 4000);
   const sig = runsSig(), runs = [];
@@ -1414,7 +1423,7 @@ async function updateRunsSheet(quiet){
   else if (!quiet) toast(j && j.error === "Unknown action" ? "The Runs tab needs the updated Google Sheet script (Code.gs)." : "Couldn't update the Runs tab: " + apiErr(j), 5000);
 }
 async function publishSite(){
-  if (window.__SECTION === "disposal") return toast("Publishing is for East-West Snow routes. Disposal orders come from dispatch automatically.", 4500);
+  if (isDispLike()) return toast("Publishing is for East-West Snow routes. Disposal and Commercial come from their office databases automatically.", 4500);
   if (!window.__FROM_SITE && !confirmLocalPublish()) return;
   const ak = await getAdminKeys(); if (!ak) return;
   toast("Locking the runs…", 2000);
@@ -1742,6 +1751,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 // ---------- Settings (admin) ----------
 const DSYNC_BOOKMARKLET = `javascript:(()=>{const s=document.createElement('script');s.charset='utf-8';s.src='${HOSTED}dsync.js?'+Date.now();document.body.appendChild(s)})()`;
+const CSYNC_BOOKMARKLET = `javascript:(()=>{const s=document.createElement('script');s.charset='utf-8';s.src='${HOSTED}csync.js?'+Date.now();document.body.appendChild(s)})()`;
 const SYNC_BOOKMARKLET = `javascript:(()=>{const s=document.createElement('script');s.charset='utf-8';s.src='${HOSTED}sync.js?'+Date.now();document.body.appendChild(s)})()`;
 function openSettings(){
   const c = S.config || {};
@@ -1755,6 +1765,9 @@ function openSettings(){
     <label style="display:block;font-weight:600;margin-top:14px">Sync from dispatch (East-West Disposal)</label>
     <p style="font-size:14px;margin:4px 0 8px">Drag this button to the bookmarks bar on an office computer. Open the dispatch page, log in, click it, and leave that tab open. It sends today's orders every minute.</p>
     <a href="${esc(DSYNC_BOOKMARKLET)}" class="btn" style="display:inline-flex;cursor:grab" data-bm="1">⟳ Sync dispatch</a>
+    <label style="display:block;font-weight:600;margin-top:14px">Sync commercial routes (East-West Commercial)</label>
+    <p style="font-size:14px;margin:4px 0 8px">Drag this button to the bookmarks bar. Open the commercial database (east-westservices.com/dba/commercial), log in, click it and press Sync now. It sends the M-F and MP M-S routes; tick "Keep checking" to re-send every 30 minutes while that tab is open.</p>
+    <a href="${esc(CSYNC_BOOKMARKLET)}" class="btn" style="display:inline-flex;cursor:grab" data-bm="1">⟳ Sync commercial</a>
     <div class="row" style="gap:8px;margin-top:16px;flex-wrap:wrap"><button class="btn" id="stDrivers">👥 Manage drivers</button>
     <button class="btn danger" id="stReset">🔄 Reset everyone's access</button></div>
     <footer><button class="btn" id="stCancel">Cancel</button><button class="btn primary" id="stSave">Save</button></footer>`;
@@ -1872,8 +1885,9 @@ async function logEvent(event, l, p, num, photo, extra = {}){
     startT: extra.start || "", stopT: extra.stop || "", service: extra.service || ""};
   const si = lsGet("routemaps:signinPos"); if (si){ e.siLat = si.lat; e.siLng = si.lng; e.siT = si.t; }
   if (ACCESS && ACCESS.role === "crew" && ACCESS.pin) e.pin = ACCESS.pin;
-  if (window.__SECTION === "disposal") e.section = "disposal";   // goes on the "Disposal <date>" tab
-  if (extra.disp) Object.assign(e, extra.disp);                  // bin size, service, bin #, material, COD
+  if (isDispLike()) e.section = window.__SECTION;   // goes on the "Disposal <date>" / "Commercial <date>" tab
+  if (extra.disp) Object.assign(e, extra.disp);
+  if (extra.comm) Object.assign(e, extra.comm);                  // commercial: lifts, bags                  // bin size, service, bin #, material, COD
   { const sh = extra.shift || lsGet(SHIFT); if (sh){ e.shT = sh.t; e.shLat = sh.lat; e.shLng = sh.lng; } }   // "Shift start: map"
   if (extra.startPos){ e.stLat = extra.startPos.lat; e.stLng = extra.startPos.lng; }
   const q = lsGet(LOGQ) || []; q.push(e);
@@ -1918,7 +1932,7 @@ function scopeItems(places){
 // ---------- Service timer: Start / Stop per property (each Start→Stop is one service run in the log) ----------
 const TIMERS = "routemaps:timers", tKey = (l, num) => l.id + "|" + num;
 // Disposal has no per-stop service timer: ▶ Submit Work opens the checklist straight away (the shift timer stays)
-const noSvcTimer = () => window.__SECTION === "disposal";
+const noSvcTimer = () => isDispLike();
 const timerGet = (l, num) => noSvcTimer() ? 0 : ((lsGet(TIMERS) || {})[tKey(l, num)] || 0);
 function timerStart(l, num){ if (noSvcTimer()) return; const t = lsGet(TIMERS) || {}, k = tKey(l, num); t[k] = Date.now(); lsSet(TIMERS, t);
   gpsNow().then(g => { if (!g) return; const tp = lsGet("routemaps:timerPos") || {}; tp[k] = {lat: +g.lat.toFixed(6), lng: +g.lng.toFixed(6)}; lsSet("routemaps:timerPos", tp); });   // "Service start: map"
@@ -1956,6 +1970,36 @@ document.addEventListener("click", ev => {
   document.querySelectorAll(`[data-wl="${f.place.id}"]`).forEach(x => { const a = x.id === "nvWL" ? `type="button" class="btn wlbtn" id="nvWL" data-wl="${f.place.id}"` : `type="button" class="wlbtn" data-wl="${f.place.id}"`; x.outerHTML = wlBtnHtml(f.list, num, a); });
   toast(w.run ? "⏱ W&L timer started" : "⏸ W&L timer paused at " + fmtClock(w.acc));
 }, true);
+// East-West Commercial Submit Work: 1. number of lifts, 2. number of bags (both required), then photos and comments
+function commForm(l, places, num, onSave){
+  const p0 = places[0], fld = "width:100%;box-sizing:border-box;font-size:20px;padding:12px;border:1px solid var(--line);border-radius:10px";
+  let photos = 0;
+  $("#dlgBody").innerHTML = `<style>.dreq{color:var(--danger)}</style>
+    <h3>✓ Submit Work · #${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b><br><small style="color:#6b7385">${esc(p0.address || "")}</small></p>
+    <form id="cfForm">
+      <b>1. Number of lifts <span class="dreq">*</span></b>
+      <input id="cfLifts" type="number" inputmode="numeric" min="0" step="1" placeholder="How many lifts?" style="${fld};margin:6px 0 12px">
+      <b>2. Number of bags <span class="dreq">*</span></b>
+      <input id="cfBags" type="number" inputmode="numeric" min="0" step="1" placeholder="How many bags?" style="${fld};margin:6px 0 12px">
+      <b>3. Photos and comments</b> <small style="color:#6b7385">optional</small>
+      <div style="display:flex;gap:8px;align-items:center;margin:6px 0"><button type="button" class="btn" id="cfPhoto">📷 Add photos</button><span id="cfPhotoN" style="color:#6b7385;font-size:14px"></span></div>
+      <textarea id="cfCom" placeholder="Comments for the office (optional)" style="width:100%;box-sizing:border-box;min-height:70px;margin-top:4px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px"></textarea>
+      <p id="cfMiss" style="color:var(--danger);min-height:20px;margin:8px 0 0;font-size:14px"></p>
+      <footer><button class="btn" type="button" id="cfCancel">Cancel</button><button class="btn primary" type="submit" id="cfGo" disabled>✓ Submit Work</button></footer></form>`;
+  const d = $("#dlg"); if (!d.open) d.showModal();
+  const f = $("#cfForm"), num0 = el => /^\d+$/.test(el.value.trim());
+  const missing = () => [num0($("#cfLifts")) ? "" : "number of lifts", num0($("#cfBags")) ? "" : "number of bags"].filter(Boolean);
+  const check = () => { const m = missing(); $("#cfGo").disabled = !!m.length; $("#cfMiss").textContent = m.length ? "Still needed: " + m.join(", ") + "." : ""; };
+  f.addEventListener("input", check); check(); setTimeout(() => $("#cfLifts").focus(), 50);
+  $("#cfPhoto").onclick = () => takePhoto(l, p0, num, n => { photos += n; $("#cfPhotoN").textContent = photos + " photo" + (photos === 1 ? "" : "s") + " added"; });
+  $("#cfCancel").onclick = () => d.close();
+  f.onsubmit = e => {
+    e.preventDefault(); if (missing().length){ check(); return; }
+    const lifts = String(+$("#cfLifts").value.trim()), bags = String(+$("#cfBags").value.trim());
+    d.close();
+    onSave({work: "Lifts " + lifts + " · Bags " + bags, missed: "", materials: "", comment: $("#cfCom").value.trim(), comm: {cLifts: lifts, cBags: bags}});
+  };
+}
 function dispForm(l, places, num, onSave){
   const t0 = timerGet(l, num), p0 = places[0];
   const chips = (name, list, suffix) => `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px">${list.map(v => `<label class="dchip"><input type="radio" name="${name}" value="${esc(v)}"><span>${esc(v)}${suffix || ""}</span></label>`).join("")}</div>`;
@@ -2016,6 +2060,7 @@ function dispForm(l, places, num, onSave){
 }
 function doneForm(l, places, num, onSave){
   if (window.__SECTION === "disposal") return dispForm(l, places, num, onSave);
+  if (window.__SECTION === "commercial") return commForm(l, places, num, onSave);
   const t0 = timerGet(l, num);
   const items = scopeItems(places), p0 = places[0];
   const notes = (noteOf(places.find(p => /Notes?:/i.test(noteOf(p))) || p0).split(/Notes?:/i)[1] || "").trim();
@@ -2208,7 +2253,7 @@ async function loadProgress(){
     const rowsHtml = entries.map(e => `<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid #f0f2f5;font-size:14px">
         <span style="font-weight:700;min-width:34px">#${esc(e.stop)}</span><span style="flex:1;min-width:0">${esc(e.name || "")}<br>
         <small style="color:#6b7385">${e.t ? fmtT(e.t) : ""}${e.driver ? " · " + esc(e.driver) + (e.truck ? " (" + esc(e.truck) + ")" : "") : ""}</small>
-        ${e.missed ? `<small style="color:#c5221f;display:block">Not done: ${esc(e.missed)}</small>` : ""}${e.materials ? `<small style="display:block">🧂 ${esc(e.materials)}</small>` : ""}${e.comment ? `<small style="display:block">💬 ${esc(e.comment)}</small>` : ""}</span></div>`).join("");
+        ${e.missed ? `<small style="color:#c5221f;display:block">Not done: ${esc(e.missed)}</small>` : ""}${e.materials ? `<small style="display:block"><span class="saltico"></span>${esc(e.materials)}</small>` : ""}${e.comment ? `<small style="display:block">💬 ${esc(e.comment)}</small>` : ""}</span></div>`).join("");
     return `<details style="padding:8px 4px;border-bottom:1px solid var(--line)" ${entries.length ? "open" : ""}>
       <summary style="cursor:pointer;list-style:none">
         <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:15px">${esc(l.name)}</b><span style="white-space:nowrap;font-weight:700">${n}/${st.length}</span></div>
@@ -2256,7 +2301,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 w";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-03 x";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2650,6 +2695,90 @@ async function openCrewLive(){
 $("#crewLiveBtn").onclick = () => openCrewLive();
 if (ADMIN) $("#crewLiveBtn").style.display = "";
 { const n = $("#liveNoteMenu"); if (n && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest") n.style.display = ""; }
+// ---------- Helpers for Disposal / Commercial: the admin adds a helper to a driver (same PIN in every section) ----------
+if (isDispLike() && ADMIN){ $("#helpersBtn").style.display = ""; $("#helpersBtn").onclick = () => openHelpers(); }
+async function openHelpers(pick){
+  $("#dlgBody").innerHTML = `<h3>👷 Helpers</h3><p>Loading drivers…</p><footer><button class="btn" id="hpClose">Close</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal(); $("#hpClose").onclick = () => d.close();
+  const j = await adminApi("drivers.list"); if (!d.open) return;
+  if (!j || !j.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
+  const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const cur = drs.find(x => x.id === pick) || null;
+  const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;min-height:42px";
+  $("#dlgBody").innerHTML = `<h3>👷 Helpers</h3>
+    <p style="margin-top:0;color:#6b7385;font-size:14px">A helper rides with one driver and sees that driver's work in every section (Snow, Disposal, Commercial). Their PIN is the same everywhere. The helper's phone number must already be in 👥 Drivers › 🎫 Others.</p>
+    <label style="font-weight:600">Driver</label>
+    <select id="hpDrv" style="${fld};margin:4px 0 10px"><option value="">— Pick a driver —</option>${drs.map(x => `<option value="${esc(x.id)}" ${cur && cur.id === x.id ? "selected" : ""}>${esc(x.name)}${(x.helpers || []).length ? " · " + x.helpers.length + " helper" + (x.helpers.length === 1 ? "" : "s") : ""}</option>`).join("")}</select>
+    <div id="hpBody">${cur ? "" : `<p style="color:#6b7385">Pick a driver to see or add their helpers.</p>`}</div>
+    <footer><button class="btn" id="hpClose">Close</button></footer>`;
+  $("#hpClose").onclick = () => d.close();
+  $("#hpDrv").onchange = () => openHelpers($("#hpDrv").value);
+  if (!cur) return;
+  const hs = cur.helpers || [];
+  $("#hpBody").innerHTML = (hs.length ? hs.map(h => `<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0">
+      <b>${esc(h.name || "Helper")}</b> <small style="color:#6b7385">${esc(h.phone || "")} · PIN <b>${esc(h.pin)}</b></small>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap;align-items:center">
+        <label style="display:flex;gap:6px;align-items:center;font-size:14px"><input type="checkbox" data-hperm="${esc(h.id)}" ${h.canSubmit ? "checked" : ""}> Can record work</label>
+        <button class="btn" type="button" data-hsend="${esc(h.id)}">📤 Send PIN</button>
+        <button class="btn danger" type="button" data-hdel="${esc(h.id)}">Remove</button></div></div>`).join("") : `<p style="color:#6b7385">${esc(cur.name)} has no helpers yet.</p>`) +
+    `<div style="border:1px dashed #9aa0a6;border-radius:10px;padding:8px;margin:10px 0 0"><b>＋ Add a helper for ${esc(cur.name)}</b>
+      <input id="hpPhone" type="tel" inputmode="tel" placeholder="Helper's phone number (must be in Others)" style="${fld};margin:6px 0">
+      <input id="hpName" placeholder="Name (optional)" autocapitalize="words" style="${fld};margin-bottom:6px">
+      ${permChoice("hpPerm", true)}
+      <button class="btn primary" id="hpGo" type="button">Add &amp; get PIN</button></div>`;
+  $("#hpGo").onclick = async () => { const ph = $("#hpPhone").value.trim(), nm = $("#hpName").value.trim().replace(/\s+/g, " ");
+    if (ph.replace(/\D/g, "").length < 10){ toast("Type the helper's 10-digit phone number.", 3500); return $("#hpPhone").focus(); }
+    const canSubmit = (document.querySelector('[name="hpPerm"]:checked') || {}).value === "yes";
+    $("#hpGo").disabled = true;
+    const r = await adminApi("helpers.save", {helper: {driverId: cur.id, name: nm, phone: ph, canSubmit}});
+    if (!r || !r.ok){ $("#hpGo").disabled = false; return toast(r && /^(not in others|phone|already helper|helper elsewhere)$/.test(r.error) ? helperErr(r) : "Couldn't add: " + apiErr(r), 4000); }
+    sendHelperPin(r.helper, cur.name, () => openHelpers(cur.id)); };
+  $("#hpBody").querySelectorAll("[data-hsend]").forEach(b => b.onclick = () => { const h = hs.find(q => q.id === b.dataset.hsend); if (h) sendHelperPin(h, cur.name, () => openHelpers(cur.id)); });
+  $("#hpBody").querySelectorAll("[data-hperm]").forEach(c => c.onchange = async () => { const h = hs.find(q => q.id === c.dataset.hperm); if (!h) return; c.disabled = true;
+    const r = await adminApi("helpers.permission", {id: h.id, canSubmit: c.checked}); c.disabled = false;
+    if (!r || !r.ok){ c.checked = !c.checked; return toast("Couldn't change: " + apiErr(r), 4000); }
+    toast(`${h.name}: ${c.checked ? "can record work" : "view only"}`, 3000); });
+  $("#hpBody").querySelectorAll("[data-hdel]").forEach(b => b.onclick = async () => { const h = hs.find(q => q.id === b.dataset.hdel); if (!h) return;
+    b.disabled = true; const r = await adminApi("helpers.delete", {id: h.id}); if (!r || !r.ok){ b.disabled = false; return toast("Couldn't remove: " + apiErr(r), 4000); }
+    toast((h.name || "Helper") + " removed. Their PIN stops working within 2 minutes."); openHelpers(cur.id); });
+}
+// ---------- East-West Commercial: M-F and MP M-S routes from the commercial database; the admin gives each route to a driver ----------
+if (window.__SECTION === "commercial"){
+  document.body.classList.add("commercial");
+  if (ADMIN){ $("#commAssignBtn").style.display = ""; const db = $("#driversBtn"); if (db) db.style.display = "none"; }
+  const fetchComm = async () => { try {
+      return ADMIN ? await apiCall({action: "commercial.list", admin: (await getAdminKeys()).pw}, 20000)
+                   : await apiCall({action: "commercial.mine", pin: ACCESS.pin}, 20000); } catch(e){ return null; } };
+  const applyComm = j => { window.__COMM = j; const m = window.__commMap(j, ADMIN);
+    const sig = JSON.stringify(m.lists.map(l => [l.id, l.driver, l.places.map(p => [p.id, p.name, p.note])]));
+    if (sig === window.__COMM_SIG) return; window.__COMM_SIG = sig;
+    S.lists = m.lists; if (ui.openList && !getList(ui.openList)) ui.openList = null; renderSide(); renderMap(); };
+  setInterval(async () => { if (document.hidden || NAV.on || $("#dlg").open) return; const j = await fetchComm(); if (j && j.ok) applyComm(j); }, 5 * 60000);
+  if (!ADMIN && !S.lists.length) setTimeout(() => toast("No commercial routes are given to you yet. The office assigns them.", 5000), 800);
+  $("#commAssignBtn").onclick = async () => {
+    $("#dlgBody").innerHTML = `<h3>🚚 Assign routes</h3><p>Loading…</p>`;
+    const d = $("#dlg"); if (!d.open) d.showModal();
+    const j = await fetchComm(); if (!d.open) return;
+    if (!j || !j.ok){ $("#dlgBody").innerHTML = `<h3>🚚 Assign routes</h3><p>Couldn't load the routes: ${esc(apiErr(j))}</p><footer><button class="btn" id="caClose">Close</button></footer>`; $("#caClose").onclick = () => d.close(); return; }
+    const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name)), sync = j.sync;
+    const opts = r => `<option value="">— No driver —</option>` + drs.map(x => `<option value="${esc(x.id)}" ${x.id === r.driverId ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    const grp = g => { const rs = (j.routes || []).filter(r => r.group === g); return rs.length ? `<h4 style="margin:14px 0 4px">${esc(g)}</h4>` + rs.map(r => `<div class="row" style="justify-content:space-between;gap:8px;margin:6px 0;align-items:center;flex-wrap:nowrap">
+        <span style="min-width:0"><b>${esc(r.name)}</b> <small style="color:#6b7385">${r.stops.length} stop${r.stops.length === 1 ? "" : "s"}</small></span>
+        <select data-cnum="${esc(r.num)}" style="font-size:16px;padding:8px;border:1px solid var(--line);border-radius:10px;max-width:55%">${opts(r)}</select></div>`).join("") : ""; };
+    $("#dlgBody").innerHTML = `<h3>🚚 Assign routes</h3>
+      <p style="margin-top:0;color:#6b7385;font-size:14px">Pick who drives each route. They (and their helpers) see it under East-West Commercial.</p>
+      ${grp("M-F")}${grp("MP M-S")}
+      <p style="font-size:13px;color:#6b7385;margin-top:14px">${sync ? "Routes last synced from the commercial database " + new Date(sync.t).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + "." : "No routes synced yet."} To update them, use ⟳ Sync commercial on the commercial database page (Menu › ⚙ Settings has the button).</p>
+      <footer><button class="btn primary" id="caClose">Done</button></footer>`;
+    $("#caClose").onclick = () => { d.close(); applyComm(j); };
+    $("#dlgBody").querySelectorAll("[data-cnum]").forEach(sel => sel.onchange = async () => {
+      const r = j.routes.find(x => x.num === sel.dataset.cnum); sel.disabled = true;
+      const res = await adminApi("commercial.assign", {num: r.num, driverId: sel.value}); sel.disabled = false;
+      if (!res || !res.ok){ sel.value = r.driverId || ""; return toast("Couldn't save: " + apiErr(res), 4000); }
+      const dr = drs.find(x => x.id === sel.value); r.driverId = dr ? dr.id : ""; r.driver = dr ? dr.name : "";
+      toast(r.name + (dr ? " → " + dr.name : ": no driver"), 2500); });
+  };
+}
 // ---------- East-West Disposal: today's sales orders, refreshed every minute; the admin assigns drivers ----------
 const DISP = {sig: "", pending: null, timer: null};
 if (window.__SECTION === "disposal"){
@@ -3344,12 +3473,14 @@ registerSW(); setTimeout(flushLog, 3000);
     box.innerHTML = card(`${brand}<p style="margin:0 0 4px;color:#5f6368">${who ? "Signed in as <b>" + esc0(who) + "</b>" : ""}</p>
       ${sec("snow", "❄️", "East-West Snow", "Salt runs, Drive mode, site maps", true)}
       ${sec("disposal", "🚛", "East-West Disposal", "Today's sales orders", true)}
+      ${sec("commercial", "🗑️", "East-West Commercial", "Garbage routes · M-F and MP M-S", true)}
       ${sec("services", "🧰", "East-West Services", "Coming soon", false)}
       <p id="secMsg" style="color:#5f6368;min-height:22px;margin:12px 0 0;font-size:14px"></p>${langLink()}`);
     wireLang();
     box.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => {
       if (b.dataset.sec === "snow"){ box.remove(); run(); return; }
       if (b.dataset.sec === "disposal") return openDisposal(b);
+      if (b.dataset.sec === "commercial") return openCommercial(b);
       box.querySelector("#secMsg").textContent = "East-West Services isn't set up yet.";
     });
     if (!box.isConnected) document.body.appendChild(box);
@@ -3366,6 +3497,31 @@ registerSW(); setTimeout(flushLog, 3000);
     return {...meta, id: "disposal-" + date, title: "East-West Disposal", savedAt: Date.now(), showLines: false,
       lists: [{id: "disp-" + date, name: "Disposal · " + nice, color: "#e8710a", visible: true, places}]};
   };
+  // East-West Commercial: one list per route, grouped M-F (Monday–Friday) and MP M-S (MP Monday–Saturday)
+  window.__commMap = (j, admin) => {
+    const lists = (j.routes || []).map((r, i) => ({id: "comm-" + r.num, name: r.name, group: r.group, driver: r.driver || "",
+      color: r.group === "M-F" ? COMM_COLORS[i % COMM_COLORS.length] : COMM_MP[i % COMM_MP.length], visible: true,
+      places: (r.stops || []).map((st, k) => ({id: "c" + r.num + "-" + (st.order || k + 1) + "-" + k, name: st.address, address: st.customer || "", sitemap: "", smimg: "",
+        note: "#" + (st.order || k + 1) + " - " + (st.notes || ""), lat: st.lat == null || st.lat === "" ? null : +st.lat, lng: st.lng == null || st.lng === "" ? null : +st.lng,
+        stopNo: String(st.order || k + 1)}))}));
+    return {...meta, id: "commercial", title: "East-West Commercial", savedAt: Date.now(), publishedAt: 0, showLines: true, lists};
+  };
+  const COMM_COLORS = ["#188038", "#1a73e8", "#9334e6", "#e37400", "#d93025"], COMM_MP = ["#00796b", "#3949ab", "#8e24aa", "#ef6c00", "#c62828", "#5d4037"];
+  async function openCommercial(b){
+    const a = window.__ACCESS || {}, msg = box.querySelector("#secMsg");
+    if (a.role !== "admin" && a.kind === "guest"){ msg.textContent = "East-West Commercial is for drivers and helpers."; return; }
+    msg.textContent = "Loading the commercial routes…"; b.disabled = true;
+    const ck = "routemaps:comm:" + (a.role === "admin" ? "admin" : a.pin);
+    let j = null; try { j = a.role === "admin" ? await api({action: "commercial.list", admin: window.__ADMIN_PW}) : await api({action: "commercial.mine", pin: a.pin}); } catch(e){}
+    if (j && j.ok){ try { localStorage.setItem(ck, JSON.stringify(j)); } catch(e){} }
+    else { try { j = JSON.parse(localStorage.getItem(ck)); } catch(e){ j = null; } }   // no signal: the routes this phone got last
+    b.disabled = false;
+    if (!box.isConnected) return;
+    if (!j || !j.ok){ msg.textContent = "Couldn't load the commercial routes. Check your signal and try again."; return; }
+    window.__SECTION = "commercial"; window.__COMM = j; document.body.classList.add("sec-nosalt");
+    window.EMBEDDED_MAP = window.__commMap(j, a.role === "admin"); window.EMBEDDED_SITEMAPS = {};
+    box.remove(); run();
+  }
   async function openDisposal(b){
     const a = window.__ACCESS || {}, msg = box.querySelector("#secMsg");
     if (a.role !== "admin" && a.kind === "guest"){ msg.textContent = "East-West Disposal is for drivers and helpers."; return; }
@@ -3377,7 +3533,7 @@ registerSW(); setTimeout(flushLog, 3000);
     b.disabled = false;
     if (!box.isConnected) return;                                   // they opened another section meanwhile
     if (!j || !j.ok){ msg.textContent = "Couldn't load today's orders. Check your signal and try again."; return; }
-    window.__SECTION = "disposal"; window.__DISP = j;
+    window.__SECTION = "disposal"; window.__DISP = j; document.body.classList.add("sec-nosalt");
     window.EMBEDDED_MAP = window.__dispMap(j, a.role === "admin"); window.EMBEDDED_SITEMAPS = {};
     box.remove(); run();
   }
