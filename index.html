@@ -427,7 +427,7 @@
     "⏱ Service started": "⏱ Servicio iniciado", "Couldn't read that photo": "No se pudo leer esa foto", "Searching…": "Buscando…",
     "Search failed. Check your connection.": "La búsqueda falló. Revise su conexión.", "This route has no mapped stops": "Esta ruta no tiene paradas en el mapa",
     "Close": "Cerrar", "▶ Start shift": "▶ Iniciar turno", "■ End your shift?": "■ ¿Terminar su turno?", "End shift": "Terminar turno", "Keep working": "Seguir trabajando",
-    "Where you start and end your shift is saved to the office log.": "El lugar donde inicia y termina su turno se guarda en el registro de la oficina.", "Others": "Otros", "🎫 Others": "🎫 Otros", "＋ Add other": "＋ Agregar otro", "Skip": "Omitir", "Drivers & helpers: enter your PIN.": "Conductores y ayudantes: escriban su PIN.", "Your PIN": "Su PIN", "Can record work": "Puede registrar trabajo",
+    "Where you start and end your shift is saved to the office log.": "El lugar donde inicia y termina su turno se guarda en el registro de la oficina.", "Others": "Otros", "📤 Send sign-in to drivers (everyone or pick)": "📤 Enviar acceso a choferes (todos o elegir)", "📤 Send sign-in to others (everyone or pick)": "📤 Enviar acceso a otros (todos o elegir)", "💬 Send texts": "💬 Enviar mensajes", "Reset to standard": "Restablecer el estándar", "🎫 Others": "🎫 Otros", "＋ Add other": "＋ Agregar otro", "Skip": "Omitir", "Drivers & helpers: enter your PIN.": "Conductores y ayudantes: escriban su PIN.", "Your PIN": "Su PIN", "Can record work": "Puede registrar trabajo",
     "What can they do?": "¿Qué puede hacer?", "👀 View only": "👀 Solo ver", "✍️ View & record work": "✍️ Ver y registrar trabajo", "📤 Send sign-in": "📤 Enviar acceso", "Refills": "Recargas", "Salt refill": "Recarga de sal", "refills this shift": "recargas en este turno", "＋ Record a refill": "＋ Registrar una recarga", "− Undo last": "− Deshacer la última",
     "Each refill is saved to the office log with the time and your location.": "Cada recarga se guarda en el registro de la oficina con la hora y su ubicación.", "Salt refills this shift": "Recargas de sal en este turno", "4-digit PIN": "PIN de 4 dígitos", "Sign out (helper)": "Cerrar sesión (ayudante)", "👷 My helpers": "👷 Mis ayudantes", "＋ Add helper": "＋ Agregar ayudante",
     "Add & get PIN": "Agregar y obtener PIN", "Helper's phone number": "Teléfono del ayudante", "Name": "Nombre", "(optional)": "(opcional)", "Number not available. Try again.": "Número no disponible. Intente de nuevo.",
@@ -550,7 +550,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 z4</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 z5</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -1578,6 +1578,57 @@ const sharedLists = (runs, stops) => runs.map(getList).filter(Boolean).map(l => 
   const set = new Set(pick); return {...l, places: l.places.filter((p, i) => set.has(stopNum(p, i)))}; });
 const fmtWhen = t => new Date(t).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
 let DV_Q = "", DV_SORT = "az";
+// 📤 Send sign-in to many drivers / others at once: pick people, edit one message, each person gets their own name and PIN
+async function openBulkSignin(G, arr){
+  const now = Date.now(), app = isDispLike() ? "East-West route app" : "salt route app";
+  const people = (arr || []).map(x => ({name: x.name, pin: G ? x.code : x.pin, phone: String(x.phone || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""),
+    ended: G && x.expires && x.expires < now})).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const can = p => p.phone.length === 10 && !p.ended;
+  const def = `🔑 {name}, here's the ${app}.\n\nPlease press on the blue link: {link}\n\nSign in with your PIN: {pin}\nYou'll see the runs the office assigns you, and they update automatically.`;
+  const saved = lsGet("routemaps:bulkmsg");
+  const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
+  $("#dlgBody").innerHTML = `<h3>📤 Send sign-in to ${G ? "others" : "drivers"}</h3>
+    <div class="row" style="justify-content:space-between;align-items:center"><b>Who</b><span style="font-size:14px"><a href="#" id="bsAll">Everyone</a> · <a href="#" id="bsNone">None</a></span></div>
+    <div id="bsList" style="max-height:30vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px;margin-top:6px">${people.map((p, i) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1f3f4;${can(p) ? "" : "opacity:.5"}">
+      <input type="checkbox" data-bsx="${i}" ${can(p) ? "checked" : "disabled"}><span style="min-width:0"><b>${esc(p.name)}</b> <small style="color:#6b7385">PIN ${esc(p.pin)} · ${p.ended ? "access ended" : p.phone.length === 10 ? esc(p.phone) : "no phone number"}</small></span></label>`).join("") || `<p style="color:#6b7385">Nobody here yet.</p>`}</div>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px"><b>Message</b><a href="#" id="bsReset" style="font-size:14px">Reset to standard</a></div>
+    <small style="color:#3c4352;display:block;margin:2px 0 6px">Each person gets their own copy: <b>{name}</b>, <b>{pin}</b> and <b>{link}</b> are filled in for them.</small>
+    <textarea id="bsText" style="${fld};min-height:150px;font:15px/1.4 system-ui"></textarea>
+    <small style="color:#6b7385;display:block;margin-top:6px">Preview for <span id="bsWho">…</span>:</small>
+    <div id="bsPrev" style="white-space:pre-wrap;background:#f3f5f9;border-radius:10px;padding:8px 10px;font-size:14px;margin-top:4px"></div>
+    <small id="bsCount" style="color:#6b7385;display:block;margin-top:6px"></small>
+    <footer><button class="btn" id="bsBack">Back</button><button class="btn primary" id="bsGo">💬 Send texts</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal();
+  $("#bsText").value = saved || def;
+  const boxes = () => [...$("#bsList").querySelectorAll("[data-bsx]")];
+  const picked = () => boxes().filter(b => b.checked).map(b => people[+b.dataset.bsx]);
+  const fill = (t, p) => t.replace(/\{name\}/gi, p.name).replace(/\{pin\}/gi, p.pin).replace(/\{link\}/gi, HOSTED);
+  const upd = () => { const ps = picked(), t = $("#bsText").value, ex = ps[0] || people.find(can) || {name: "Name", pin: "0000"};
+    $("#bsWho").textContent = ex.name; $("#bsPrev").textContent = fill(t, ex);
+    const missing = !/\{pin\}/i.test(t) ? " · ⚠️ the message has no {pin}" : "";
+    $("#bsCount").textContent = `${ps.length} ${ps.length === 1 ? "person" : "people"} · ${people.filter(p => !can(p)).length ? people.filter(p => !can(p)).length + " greyed out (no phone or access ended)" : "everyone has a phone"}${missing}`;
+    $("#bsGo").disabled = !ps.length || !t.trim(); };
+  $("#dlgBody").addEventListener("input", upd); $("#dlgBody").addEventListener("change", upd); upd();
+  $("#bsText").onchange = () => lsSet("routemaps:bulkmsg", $("#bsText").value === def ? null : $("#bsText").value);
+  const setAll = on => e => { e.preventDefault(); boxes().forEach(b => { if (!b.disabled) b.checked = on; }); upd(); };
+  $("#bsAll").onclick = setAll(true); $("#bsNone").onclick = setAll(false);
+  $("#bsReset").onclick = e => { e.preventDefault(); $("#bsText").value = def; lsSet("routemaps:bulkmsg", null); upd(); };
+  $("#bsBack").onclick = () => openDrivers(G ? "guests" : "drivers");
+  $("#bsGo").onclick = async () => {
+    const ps = picked(), t = $("#bsText").value; if (!ps.length || !t.trim()) return;
+    if (!confirm(`Text the sign-in to ${ps.length} ${ps.length === 1 ? "person" : "people"} from the ${smsLine()} line?\n\nThey go out one at a time, a couple of seconds apart.`)) return;
+    const go = $("#bsGo"), bad = []; let sent = 0; go.disabled = true;
+    for (let i = 0; i < ps.length; i++){
+      const p = ps[i]; go.textContent = `Sending ${i + 1} of ${ps.length}…`;
+      let r = null; try { r = await adminApi("sms.send", {to: [p.phone], text: fill(t, p), app: smsLine()}); } catch(e){}
+      const res = r && r.results && r.results[0];
+      if (r && r.ok) sent++; else bad.push(p.name + ((res && res.error) || (r && r.error) ? " (" + ((res && res.error) || r.error) + ")" : ""));
+      if (i < ps.length - 1) await new Promise(ok2 => setTimeout(ok2, 2500));
+    }
+    go.textContent = "💬 Send texts"; upd();
+    toast(`💬 Sign-in sent to ${sent} of ${ps.length}${bad.length ? " · failed: " + bad.join(", ") : ""}`, bad.length ? 8000 : 4000);
+  };
+}
 async function openDrivers(tab){
   if (!ADMIN) return;
   if (!logUrl()) return toast("Set up the completion log first (File → ⚙ Settings). Drivers are kept in that Google Sheet.", 5000);
@@ -1587,6 +1638,7 @@ async function openDrivers(tab){
   const fld = "box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;min-height:42px";
   $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>
     <div class="row" style="gap:8px;margin-bottom:8px">${tabBtn("drivers", "👥 Drivers")}${tabBtn("guests", "🎫 Others")}</div>
+    <button class="btn primary" id="dvBulk" style="width:100%;justify-content:center;min-height:44px;margin-bottom:8px">📤 Send sign-in to ${G ? "others" : "drivers"} (everyone or pick)</button>
     <div class="row" style="gap:8px;margin-bottom:4px;flex-wrap:nowrap">
       <input id="dvQ" type="search" value="${esc(DV_Q)}" placeholder="🔍 Search ${G ? "others" : "drivers"}" style="${fld};flex:1;min-width:0">
       <select id="dvSort" title="Sort" style="${fld};flex:none;max-width:42%">
@@ -1598,6 +1650,7 @@ async function openDrivers(tab){
   $("#dvSort").value = DV_SORT;
   $("#dlgBody").querySelectorAll("[data-dvtab]").forEach(b => b.onclick = () => openDrivers(b.dataset.dvtab));
   $("#dvClose").onclick = () => d.close();
+  $("#dvBulk").onclick = () => { const arr = G ? GUESTS : DRIVERS; if (!$("#dvBody .btn")) return toast("Still loading… try again in a second."); openBulkSignin(G, arr); };
   $("#dvAdd").onclick = () => G ? (GUEST_FREE > 0 ? editAccess("guest", null) : toast("All 100 PINs for others are in use. End one first.", 4000)) : editAccess("driver", null);
   const card = inner => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0">${inner}</div>`;
   // search + sort; items keep their position in the original list (i) for the buttons
@@ -2377,7 +2430,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 z4";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-03 z5";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
