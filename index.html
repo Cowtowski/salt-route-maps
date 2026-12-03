@@ -549,7 +549,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 x</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 y</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -936,7 +936,6 @@ function listsView(){
 function bindListsView(){
   if (window.__SECTION === "commercial"){ let g = null;
     $("#lists").querySelectorAll(".list-item").forEach(el => { const l = getList(el.dataset.id); if (!l) return;
-      if (l.group !== g){ g = l.group; el.insertAdjacentHTML("beforebegin", `<div class="section-title" style="margin:16px 0 6px;font-size:15px">${esc(g || "Other")}</div>`); }
       if (ADMIN){ const sm = el.querySelector(".name small"); if (sm) sm.insertAdjacentText("beforeend", " · 👤 " + (l.driver || "No driver yet")); } }); }
   $("#newList").onclick = () => { const id = uid(); commit(() => S.lists.push({id, name: "New list", color: COLORS[S.lists.length % COLORS.length], visible: true, places: []})); ui.openList = id; render(); const t = $(".detail-head input.title"); t && (t.focus(), t.select()); };
   $("#fitAll").onclick = fitAll;
@@ -2301,7 +2300,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 x";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-03 y";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2762,11 +2761,11 @@ if (window.__SECTION === "commercial"){
     if (!j || !j.ok){ $("#dlgBody").innerHTML = `<h3>🚚 Assign routes</h3><p>Couldn't load the routes: ${esc(apiErr(j))}</p><footer><button class="btn" id="caClose">Close</button></footer>`; $("#caClose").onclick = () => d.close(); return; }
     const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name)), sync = j.sync;
     const opts = r => `<option value="">— No driver —</option>` + drs.map(x => `<option value="${esc(x.id)}" ${x.id === r.driverId ? "selected" : ""}>${esc(x.name)}</option>`).join("");
-    const grp = g => { const rs = (j.routes || []).filter(r => r.group === g); return rs.length ? `<h4 style="margin:14px 0 4px">${esc(g)}</h4>` + rs.map(r => `<div class="row" style="justify-content:space-between;gap:8px;margin:6px 0;align-items:center;flex-wrap:nowrap">
-        <span style="min-width:0"><b>${esc(r.name)}</b> <small style="color:#6b7385">${r.stops.length} stop${r.stops.length === 1 ? "" : "s"}</small></span>
+    const grp = g => { const rs = (j.routes || []).filter(r => r.group === g); return rs.length ? rs.map(r => `<div class="row" style="justify-content:space-between;gap:8px;margin:12px 0;align-items:center;flex-wrap:nowrap">
+        <span style="min-width:0"><b style="font-size:17px">${esc(g)}</b><br><small style="color:#6b7385">Today: ${esc(r.name.replace(/^.*?·\s*/, ""))} · ${r.stops.length} stop${r.stops.length === 1 ? "" : "s"} due</small></span>
         <select data-cnum="${esc(r.num)}" style="font-size:16px;padding:8px;border:1px solid var(--line);border-radius:10px;max-width:55%">${opts(r)}</select></div>`).join("") : ""; };
     $("#dlgBody").innerHTML = `<h3>🚚 Assign routes</h3>
-      <p style="margin-top:0;color:#6b7385;font-size:14px">Pick who drives each route. They (and their helpers) see it under East-West Commercial.</p>
+      <p style="margin-top:0;color:#6b7385;font-size:14px">Pick who drives M-F and who drives MP M-S. It stays the same every day: each morning they (and their helpers) see that day's stops under East-West Commercial. M-F only shows what the run-sheet calendar says is due that day.</p>
       ${grp("M-F")}${grp("MP M-S")}
       <p style="font-size:13px;color:#6b7385;margin-top:14px">${sync ? "Routes last synced from the commercial database " + new Date(sync.t).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + "." : "No routes synced yet."} To update them, use ⟳ Sync commercial on the commercial database page (Menu › ⚙ Settings has the button).</p>
       <footer><button class="btn primary" id="caClose">Done</button></footer>`;
@@ -2776,7 +2775,7 @@ if (window.__SECTION === "commercial"){
       const res = await adminApi("commercial.assign", {num: r.num, driverId: sel.value}); sel.disabled = false;
       if (!res || !res.ok){ sel.value = r.driverId || ""; return toast("Couldn't save: " + apiErr(res), 4000); }
       const dr = drs.find(x => x.id === sel.value); r.driverId = dr ? dr.id : ""; r.driver = dr ? dr.name : "";
-      toast(r.name + (dr ? " → " + dr.name : ": no driver"), 2500); });
+      toast(r.group + (dr ? " → " + dr.name : ": no driver"), 2500); });
   };
 }
 // ---------- East-West Disposal: today's sales orders, refreshed every minute; the admin assigns drivers ----------
@@ -3499,7 +3498,7 @@ registerSW(); setTimeout(flushLog, 3000);
   };
   // East-West Commercial: one list per route, grouped M-F (Monday–Friday) and MP M-S (MP Monday–Saturday)
   window.__commMap = (j, admin) => {
-    const lists = (j.routes || []).map((r, i) => ({id: "comm-" + r.num, name: r.name, group: r.group, driver: r.driver || "",
+    const lists = (j.routes || []).map((r, i) => ({id: "comm-" + r.num.replace(/\W+/g, "") + "-" + (r.date || j.date || ""), name: r.name, group: r.group, driver: r.driver || "",
       color: r.group === "M-F" ? COMM_COLORS[i % COMM_COLORS.length] : COMM_MP[i % COMM_MP.length], visible: true,
       places: (r.stops || []).map((st, k) => ({id: "c" + r.num + "-" + (st.order || k + 1) + "-" + k, name: st.address, address: st.customer || "", sitemap: "", smimg: "",
         note: "#" + (st.order || k + 1) + " - " + (st.notes || ""), lat: st.lat == null || st.lat === "" ? null : +st.lat, lng: st.lng == null || st.lng === "" ? null : +st.lng,

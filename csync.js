@@ -23,7 +23,7 @@
   box.innerHTML = `<div style="background:#fff;border-radius:16px;max-width:620px;width:100%;padding:22px 22px 18px;box-shadow:0 12px 40px rgba(0,0,0,.3)">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0;font-size:21px">⟳ Sync commercial → East-West Commercial</h2>
       <div><button id="csMin" title="Minimize (keeps checking)" style="border:0;background:none;font-size:22px;cursor:pointer">–</button><button id="csX" title="Close" style="border:0;background:none;font-size:22px;cursor:pointer">×</button></div></div>
-    <p style="margin:6px 0 14px;color:#6b7385">Sends the <b>M-F</b> routes (Monday–Friday) and the <b>MP M-S</b> routes (MP Monday–MP Saturday) to the East-West app. In the app, the admin gives each route to a driver under East-West Commercial › 🚚 Assign routes.</p>
+    <p style="margin:6px 0 14px;color:#6b7385">Sends <b>M-F</b> (what the View/Print Run Sheets calendar says is due each day, for the next 7 days) and the <b>MP M-S</b> routes (MP Monday–MP Saturday) to the East-West app. In the app, the admin gives M-F and MP M-S each to a driver under East-West Commercial › 🚚 Assign routes.</p>
     <form id="csForm"><label style="font-weight:600">Admin password (the app's admin passcode)</label>
       <input id="csPw" type="password" autocomplete="off" style="${INP};width:100%;margin:4px 0 10px">
       <label style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><input type="checkbox" id="csKeep" checked> Keep checking every 30 minutes while this tab is open</label>
@@ -67,6 +67,31 @@
     const day = n => DAYS.indexOf(n.replace(/^MP /, ""));
     return routes.sort((a, b) => (a.group === b.group ? 0 : a.group === "M-F" ? -1 : 1) || day(a.name) - day(b.name));
   }
+  // M-F by date: the "View/Print Run Sheets" calendar lists only the properties due that day (weekly, every-2-weeks, monthly…)
+  const ymd = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const norm = a => String(a || "").toLowerCase().replace(/\bunit\b/g, "").replace(/[^a-z0-9]/g, "");
+  async function readRunSheet(date, lookup){
+    const html = await (await fetch("VPRoutes.php", {method: "POST", credentials: "include", cache: "no-store", headers: {"Content-Type": "application/x-www-form-urlencoded"},
+      body: "routeType=Garbage&routeDesc=Rear+Packer&cmdSubmit=Run+Sheets&dateRoute=" + date})).text();
+    const doc = new DOMParser().parseFromString(html, "text/html"), stops = [];
+    const cellTxt = c => (c ? c.textContent : "").replace(/\s+/g, " ").trim();
+    doc.querySelectorAll("table").forEach(t => {
+      const rows = [...t.rows];
+      rows.forEach((tr, i) => {
+        const c = [...tr.cells]; if (c.length < 8 || !/^\d+$/.test(cellTxt(c[0]))) return;
+        const address = cellTxt(c[1]); if (!address) return;
+        const nx = rows[i + 1] ? [...rows[i + 1].cells].map(cellTxt) : [];
+        const notes = (nx.find(x => /^Notes:/i.test(x)) || "").replace(/^Notes:\s*/i, "").trim();
+        const cross = (nx.find(x => /^Crossroads:/i.test(x)) || "").replace(/^Crossroads:\s*/i, "").trim();
+        const sign = /^yes$/i.test(cellTxt(c[7]));
+        const m = lookup[norm(address)] || {};
+        stops.push({order: cellTxt(c[0]), address, customer: m.customer || "", days: m.days || "",
+          notes: [notes, cross && "Crossroads: " + cross, sign && "Sign & Slip required"].filter(Boolean).join("; "),
+          lat: m.lat || "", lng: m.lng || ""});
+      });
+    });
+    return stops;
+  }
   async function send(body){
     const r = await fetch(API, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(body)});
     return r.json();
@@ -75,16 +100,21 @@
     if (busy) return; busy = true;
     try {
       setStatus("Reading the routes…");
-      const routes = await readRoutes();
-      const j = await send({action: "commercial.push", admin: PW, routes});
+      const all = await readRoutes(), lookup = {};
+      all.filter(r => r.group === "M-F").forEach(r => r.stops.forEach(st => { lookup[norm(st.address)] ||= st; }));
+      const routes = all.filter(r => r.group !== "M-F"), days = {};
+      setStatus("Reading the run-sheet calendar…");
+      for (let k = 0; k < 7; k++){ const d = new Date(); d.setDate(d.getDate() + k); if (d.getDay() === 0 || d.getDay() === 6) continue;
+        days[ymd(d)] = await readRunSheet(ymd(d), lookup); }
+      const j = await send({action: "commercial.push", admin: PW, routes, days});
       if (!j || !j.ok){
         if (j && j.error === "not admin"){ stop(); setStatus("<span style='color:#c5221f'>Wrong admin password. Nothing was sent.</span>"); return; }
         throw new Error((j && j.error) || "The Google Sheet didn't answer");
       }
       last = Date.now();
-      const mf = routes.filter(r => r.group === "M-F"), mp = routes.filter(r => r.group !== "M-F");
-      setStatus(`✓ Synced ${clock(last)} · M-F: ${mf.length} routes · MP M-S: ${mp.length} routes · ${j.stops} stops${timer ? ". Next check in 30 minutes." : "."}`);
-      log(routes.map(r => esc(r.name) + " " + r.stops.length).join(" · "));
+      const t0 = days[ymd(new Date())];
+      setStatus(`✓ Synced ${clock(last)} · M-F today: ${t0 ? t0.length + " stops due" : "none (weekend)"} · MP M-S: ${routes.length} routes${timer ? ". Next check in 30 minutes." : "."}`);
+      log("M-F by date: " + Object.keys(days).map(k => k.slice(5) + " " + days[k].length).join(" · ") + " | " + routes.map(r => esc(r.name) + " " + r.stops.length).join(" · "));
     } catch(e){
       log("⚠ " + esc(e.message));
       if (e.loggedOut){ stop(); setStatus("<span style='color:#c5221f'>Stopped: logged out of the commercial database. Log in, then click the bookmark again.</span>"); show(); }
