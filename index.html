@@ -381,7 +381,7 @@
     "Street View": "Street View", "Aerial": "Aéreo", "Street View ↗": "Street View ↗", "Loading Street View…": "Cargando Street View…",
     "Open in Google Maps ↗": "Abrir en Google Maps ↗", "📄 Site map": "📄 Plano del sitio", "Satellite": "Satélite", "Satellite + labels": "Satélite + nombres",
     "▶ Start service": "▶ Iniciar servicio", "▶ Submit Work": "▶ Enviar trabajo", "🚗 Drive": "🚗 Ir", "1. Bin size": "1. Tamaño del contenedor", "2. Service": "2. Servicio", "3. Material": "3. Material", "4. Payment (COD)": "4. Pago (contra entrega)", "optional": "opcional",
-    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "1. Number of lifts": "1. Número de levantamientos", "2. Number of bags": "2. Número de bolsas", "3. Photos and comments": "3. Fotos y comentarios", "How many lifts?": "¿Cuántos levantamientos?", "How many bags?": "¿Cuántas bolsas?", "East-West Commercial": "East-West Comercial", "🚚 Assign routes": "🚚 Asignar rutas", "👷 Helpers": "👷 Ayudantes", "Salt Box Count:": "Cajas de sal:", "Notes:": "Notas:", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
+    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "📲 Text it now from the office number": "📲 Enviar mensaje ahora desde el número de la oficina", "1. Number of lifts": "1. Número de levantamientos", "2. Number of bags": "2. Número de bolsas", "3. Photos and comments": "3. Fotos y comentarios", "How many lifts?": "¿Cuántos levantamientos?", "How many bags?": "¿Cuántas bolsas?", "East-West Commercial": "East-West Comercial", "🚚 Assign routes": "🚚 Asignar rutas", "👷 Helpers": "👷 Ayudantes", "Salt Box Count:": "Cajas de sal:", "Notes:": "Notas:", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
     "Placement": "Colocación", "Pick-Up": "Recogida", "Exchange": "Cambio", "Dump & Return": "Vaciar y regresar", "Garbage/Junk": "Basura/Desechos", "Inert": "Inerte", "Other": "Otro", "Weight & Load": "Peso y carga", "Dirt": "Tierra", "Brick": "Ladrillo", "Concrete": "Concreto", "Bulk": "Voluminoso", "Mixed": "Mixto", "Waste": "Desechos", "Custom bin size": "Tamaño personalizado", "Mixed: is it Waste or Inert?": "Mixto: ¿desechos o inerte?", "Custom bin size (e.g. 30 yd)": "Tamaño personalizado (ej. 30 yd)",
     "What material?": "¿Qué material?", "Amount collected": "Monto cobrado", "Required before you can submit": "Obligatorio para enviar", "Comments for the office (optional)": "Comentarios para la oficina (opcional)", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
     "That passcode isn't right. Check it and try again.": "Ese código no es correcto. Revíselo e intente de nuevo.", "Too many wrong tries. Wait 10 minutes and try again.": "Demasiados intentos. Espere 10 minutos e intente de nuevo.",
@@ -537,6 +537,7 @@
         <button data-act="admin-in" class="view-only">🔑 Use a different passcode</button>
         <hr>
         <button data-act="truck">🚚 Truck &amp; helpers</button>
+        <button data-act="sms" class="edit-only">💬 Text crew (SMS)</button>
         <button data-act="sections" class="site-only">🏠 East-West sections</button>
         <button data-act="lang" id="langBtn">Español</button>
         <button data-act="crew-in" class="crew-out-only local-only">🔓 Crew Sign-In (show codes)</button>
@@ -549,7 +550,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 y</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 z</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -1244,6 +1245,55 @@ function addMyHelper(back, onAdded){
   };
 }
 // The message a helper gets: their PIN, in English or Spanish, by SMS / WhatsApp to their phone
+// SMS goes out through the office's SMSText.php: Snow line for East-West Snow, Dispatch line for Disposal / Commercial
+const smsLine = () => isDispLike() ? "Dispatch" : "Snow";
+async function openSms(){
+  if (!ADMIN) return;
+  $("#dlgBody").innerHTML = `<h3>💬 Text crew</h3><p>Loading phone numbers…</p><footer><button class="btn" id="smClose">Close</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal(); $("#smClose").onclick = () => d.close();
+  const [dj, gj] = await Promise.all([adminApi("drivers.list"), adminApi("guests.list")]); if (!d.open) return;
+  if (!dj || !dj.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the crew: " + apiErr(dj); return; }
+  const people = [];
+  (dj.drivers || []).forEach(x => { people.push({kind: "Driver", name: x.name, phone: x.phone}); (x.helpers || []).forEach(h => people.push({kind: "Helper of " + x.name, name: h.name || "Helper", phone: h.phone})); });
+  ((gj && gj.guests) || []).forEach(g => people.push({kind: "Other", name: g.name, phone: g.phone}));
+  const ok = people.filter(p => String(p.phone || "").replace(/\D/g, "").length >= 10).sort((a, b) => a.name.localeCompare(b.name));
+  const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
+  $("#dlgBody").innerHTML = `<h3>💬 Text crew</h3>
+    <label style="font-weight:600">Send from</label>
+    <select id="smFrom" style="${fld};margin:4px 0 10px"><option value="Snow">East-West Snow line</option><option value="Dispatch">East-West Dispatch line</option></select>
+    <div class="row" style="justify-content:space-between;align-items:center"><b>To</b><span style="font-size:14px"><a href="#" id="smAllD">All drivers</a> · <a href="#" id="smAll">Everyone</a> · <a href="#" id="smNone">None</a></span></div>
+    <input id="smQ" type="search" placeholder="🔍 Search" style="${fld};margin:6px 0">
+    <div id="smList" style="max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px">${ok.map((p, i) => `<label data-q="${esc((p.name + " " + p.kind + " " + p.phone).toLowerCase())}" style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1f3f4">
+      <input type="checkbox" data-sm="${i}"><span style="min-width:0"><b>${esc(p.name)}</b> <small style="color:#6b7385">${esc(p.kind)} · ${esc(p.phone)}</small></span></label>`).join("") || `<p style="color:#6b7385">No one has a phone number saved yet.</p>`}</div>
+    <input id="smExtra" type="text" inputmode="tel" placeholder="Other numbers (optional, separate with commas)" style="${fld};margin:8px 0">
+    <textarea id="smText" placeholder="Message" style="${fld};min-height:110px;font:15px/1.4 system-ui"></textarea>
+    <small id="smCount" style="color:#6b7385"></small>
+    <footer><button class="btn" id="smClose">Close</button><button class="btn primary" id="smGo" disabled>📲 Send</button></footer>`;
+  $("#smFrom").value = smsLine();
+  const boxes = () => [...$("#smList").querySelectorAll("[data-sm]")];
+  const targets = () => { const t = boxes().filter(b => b.checked).map(b => ok[+b.dataset.sm].phone);
+    String($("#smExtra").value || "").split(/[,;\n]+/).forEach(x => { if (x.replace(/\D/g, "").length >= 10) t.push(x.trim()); });
+    return [...new Set(t.map(x => x.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "")))].filter(x => x.length === 10); };
+  const upd = () => { const n = targets().length, len = $("#smText").value.length;
+    $("#smCount").textContent = `${n} recipient${n === 1 ? "" : "s"} · ${len} character${len === 1 ? "" : "s"}${len > 160 ? " (sent as " + Math.ceil(len / 153) + " texts)" : ""}`;
+    $("#smGo").disabled = !n || !$("#smText").value.trim(); };
+  $("#dlgBody").addEventListener("input", upd); $("#dlgBody").addEventListener("change", upd); upd();
+  $("#smQ").oninput = () => { const q = $("#smQ").value.trim().toLowerCase(); $("#smList").querySelectorAll("[data-q]").forEach(l => l.style.display = !q || l.dataset.q.includes(q) ? "" : "none"); };
+  const setAll = f => e => { e.preventDefault(); boxes().forEach(b => b.checked = f(ok[+b.dataset.sm])); upd(); };
+  $("#smAllD").onclick = setAll(p => p.kind === "Driver"); $("#smAll").onclick = setAll(() => true); $("#smNone").onclick = setAll(() => false);
+  $("#smClose").onclick = () => d.close();
+  $("#smGo").onclick = async () => {
+    const to = targets(), text = $("#smText").value.trim(); if (!to.length || !text) return;
+    if (to.length > 1 && !confirm(`Send this text to ${to.length} people from the ${$("#smFrom").value} line?`)) return;
+    $("#smGo").disabled = true; $("#smGo").textContent = "Sending…";
+    const r = await adminApi("sms.send", {to, text, app: $("#smFrom").value});
+    $("#smGo").textContent = "📲 Send"; upd();
+    if (!r || (!r.ok && !r.results)) return toast("Couldn't send: " + apiErr(r), 5000);
+    const bad = (r.results || []).filter(x => !x.ok);
+    toast(`📲 Sent ${r.sent || 0} of ${to.length}${bad.length ? " · failed: " + bad.map(x => x.to + (x.error ? " (" + x.error + ")" : "")).join(", ") : ""}`, bad.length ? 8000 : 3500);
+    if (!bad.length){ $("#smText").value = ""; upd(); }
+  };
+}
 function sendHelperPin(h, driverName, back){
   const msgs = {
     en: () => `👷 ${h.name}, you're helping ${driverName} on the salt runs.\n\nOpen this link: ${HOSTED}\nYour PIN: ${h.pin}\n\n${h.canSubmit ? "You can see the runs and record work." : "You can see the runs and what needs to be done (view only)."}\nTap "Sign out (helper)" at the top when you're done.`,
@@ -1255,6 +1305,7 @@ function sendHelperPin(h, driverName, back){
     <div class="pinbox"><small>PIN</small><div class="pincode">${esc(h.pin)}</div><small>${permPill(h.canSubmit)}</small></div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-ml="en" style="flex:1;justify-content:center">English</button><button class="btn" data-ml="es" style="flex:1;justify-content:center">Español ${window.__flagMX}</button></div>
     <textarea id="mhMsg" style="width:100%;box-sizing:border-box;min-height:150px;font:15px/1.4 system-ui;padding:10px;border:1px solid var(--line);border-radius:10px;margin-top:10px"></textarea>
+    ${n.length >= 11 ? `<button class="btn primary" id="mhText" style="width:100%;justify-content:center;min-height:48px;margin-top:10px;font-size:16px">📲 Text it now from the office number</button>` : ""}
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="mhWa" style="background:#25d366;border-color:#25d366;color:#fff">WhatsApp</button>
       <button class="btn" id="mhSms">💬 SMS</button><button class="btn" id="mhCopy">Copy text</button></div>
     ${n.length >= 11 ? `<small style="color:#6b7385;display:block;margin-top:6px">Opens addressed to 📱 ${esc(h.phone)}. Just tap Send.</small>` : ""}
@@ -1266,6 +1317,14 @@ function sendHelperPin(h, driverName, back){
   $("#mhWa").onclick = () => window.open("https://wa.me/" + (n.length >= 11 ? n : "") + "?text=" + txt(), "_blank", "noopener");
   $("#mhSms").onclick = () => { location.href = "sms:" + (n.length >= 11 ? "+" + n : "") + "?&body=" + txt(); };
   $("#mhCopy").onclick = async () => { try { await navigator.clipboard.writeText($("#mhMsg").value); toast("Copied"); } catch(e){ $("#mhMsg").select(); } };
+  const mt = $("#mhText"); if (mt) mt.onclick = async () => {
+    mt.disabled = true; mt.textContent = "Sending…";
+    let r = null; try { r = ADMIN ? await adminApi("sms.send", {to: [h.phone], text: $("#mhMsg").value, app: smsLine()})
+                              : await apiCall({action: "sms.helper", pin: ACCESS && ACCESS.pin, helperId: h.id, text: $("#mhMsg").value}, 30000); } catch(e){}
+    mt.disabled = false; mt.textContent = "📲 Text it now from the office number";
+    if (r && r.ok) toast("📲 Text sent to " + (h.name || h.phone), 3500);
+    else toast("Couldn't send the text" + (r && (r.error || (r.results && r.results[0] && r.results[0].error)) ? ": " + (r.error || r.results[0].error) : ". Use 💬 SMS instead."), 5000);
+  };
   $("#mhDone").onclick = () => back ? back() : d.close();
 }
 // ---------- Shift: Start shift / End shift (drivers & helpers); where each happened goes in the Map cell ----------
@@ -2300,7 +2359,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 y";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-03 z";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2415,6 +2474,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "runs-sheet"){ updateRunsSheet(false); return; }
   if (a === "lang"){ window.__setLang(window.__LANG === "es" ? "en" : "es"); return; }
   if (a === "truck"){ askDriver(() => toast("Saved on this phone")); return; }
+  if (a === "sms"){ openSms(); return; }
   if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
   if (a === "sections"){ location.reload(); return; }
