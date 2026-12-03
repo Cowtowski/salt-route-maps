@@ -550,7 +550,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 z3</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 z4</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -1284,13 +1284,17 @@ async function openSms(){
       <input type="checkbox" data-smx="${i}"><span style="min-width:0"><b>${esc(p.name)}</b> <small style="color:#6b7385">${esc(p.kind)} · ${esc(p.phone)}</small></span></label>`).join("") || `<p style="color:#6b7385">No one has a phone number saved yet.</p>`}</div>
     <input id="smExtra" type="text" inputmode="tel" placeholder="Other numbers (optional, separate with commas)" style="${fld};margin:8px 0">
     <textarea id="smText" placeholder="Message" style="${fld};min-height:110px;font:15px/1.4 system-ui"></textarea>
+    <label style="display:flex;gap:8px;align-items:center;margin:6px 0 2px;font-size:14px"><input type="checkbox" id="smHi" checked> Start each text with their first name ("Hi Jesse, …"), which helps texts get past spam filters</label>
     <small id="smCount" style="color:#6b7385"></small>
     <footer><button class="btn" id="smClose">Close</button><button class="btn primary" id="smGo" disabled>📲 Send</button></footer>`;
   $("#smFrom").value = smsLine();
   const boxes = () => [...$("#smList").querySelectorAll("[data-smx]")];
-  const targets = () => { const t = boxes().filter(b => b.checked).map(b => ok[+b.dataset.smx].phone);
-    String($("#smExtra").value || "").split(/[,;\n]+/).forEach(x => { if (x.replace(/\D/g, "").length >= 10) t.push(x.trim()); });
-    return [...new Set(t.map(x => x.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "")))].filter(x => x.length === 10); };
+  const norm = x => String(x || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  const people2 = () => { const t = boxes().filter(b => b.checked).map(b => ({phone: norm(ok[+b.dataset.smx].phone), name: ok[+b.dataset.smx].name}));
+    String($("#smExtra").value || "").split(/[,;\n]+/).forEach(x => t.push({phone: norm(x), name: ""}));
+    const seen = new Set(); return t.filter(x => x.phone.length === 10 && !seen.has(x.phone) && seen.add(x.phone)); };
+  const targets = () => people2().map(x => x.phone);
+  const first = n => String(n || "").trim().split(/\s+/)[0].replace(/[.,]+$/, "");
   const upd = () => { const n = targets().length, len = $("#smText").value.length;
     $("#smCount").textContent = `${n} recipient${n === 1 ? "" : "s"} · ${len} character${len === 1 ? "" : "s"}${len > 160 ? " (sent as " + Math.ceil(len / 153) + " texts)" : ""}`;
     if (!n || !$("#smText").value.trim()) $("#smCount").textContent += !n ? " · tick at least one person" : " · type a message to send";
@@ -1301,14 +1305,19 @@ async function openSms(){
   $("#smAllD").onclick = setAll(p => p.kind === "Driver"); $("#smAll").onclick = setAll(() => true); $("#smNone").onclick = setAll(() => false);
   $("#smClose").onclick = () => d.close();
   $("#smGo").onclick = async () => {
-    const to = targets(), text = $("#smText").value.trim(); if (!to.length || !text) return;
-    if (to.length > 1 && !confirm(`Send this text to ${to.length} people from the ${$("#smFrom").value} line?`)) return;
-    $("#smGo").disabled = true; $("#smGo").textContent = "Sending…";
-    const r = await adminApi("sms.send", {to, text, app: $("#smFrom").value});
-    $("#smGo").textContent = "📲 Send"; upd();
-    if (!r || (!r.ok && !r.results)) return toast("Couldn't send: " + apiErr(r), 5000);
-    const bad = (r.results || []).filter(x => !x.ok);
-    toast(`📲 Sent ${r.sent || 0} of ${to.length}${bad.length ? " · failed: " + bad.map(x => x.to + (x.error ? " (" + x.error + ")" : "")).join(", ") : ""}`, bad.length ? 8000 : 3500);
+    const list = people2(), text = $("#smText").value.trim(), hi = $("#smHi").checked, from = $("#smFrom").value; if (!list.length || !text) return;
+    if (list.length > 1 && !confirm(`Send this text to ${list.length} people from the ${from} line?\n\nThey go out one at a time, a couple of seconds apart, so carriers don't block them as spam.`)) return;
+    const go = $("#smGo"), bad = []; let sent = 0; go.disabled = true;
+    for (let i = 0; i < list.length; i++){
+      const p = list[i], f = hi && first(p.name), body = f ? `Hi ${f}, ${text}` : text;
+      go.textContent = `Sending ${i + 1} of ${list.length}…`;
+      let r = null; try { r = await adminApi("sms.send", {to: [p.phone], text: body, app: from}); } catch(e){}
+      const res = r && r.results && r.results[0];
+      if (r && r.ok) sent++; else bad.push((p.name || p.phone) + ((res && res.error) || (r && r.error) ? " (" + ((res && res.error) || r.error) + ")" : ""));
+      if (i < list.length - 1) await new Promise(ok2 => setTimeout(ok2, 2500));
+    }
+    go.textContent = "📲 Send"; upd();
+    toast(`📲 Sent ${sent} of ${list.length}${bad.length ? " · failed: " + bad.join(", ") : ""}`, bad.length ? 8000 : 3500);
     if (!bad.length){ $("#smText").value = ""; upd(); }
   };
 }
@@ -2368,7 +2377,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 z3";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-03 z4";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
