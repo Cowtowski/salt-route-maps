@@ -268,6 +268,26 @@
   body.mapcollapsed:not(.navmode) .mapwrap{display:none}
   body.mapcollapsed:not(.navmode) main{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
   body.mapcollapsed:not(.navmode) aside{border-top:none}
+  body.listcollapsed:not(.navmode) aside{display:none}
+  body.listcollapsed:not(.navmode) main{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
+  body.listcollapsed #mapGrip{display:none!important}
+  body.mapcollapsed #lineWrap{display:none!important}
+  .vseg{display:inline-flex;border:1px solid var(--line,#dadce0);border-radius:10px;overflow:hidden;background:#fff}
+  .vseg button{border:0;background:transparent;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer;color:#3c4043;min-height:38px}
+  .vseg button.on{background:#1a73e8;color:#fff}
+  /* one stop opened by itself: bigger and easier to read */
+  #side.focusing .detail-head,#side.focusing .search,#side.focusing > .toolbar,#side.focusing .section-title,#side.focusing #runTime,#side.focusing .hint{display:none!important}
+  .focusbar{display:none}
+  #side.focusing .focusbar{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+  .focusbar button{font-size:17px;font-weight:700;padding:10px 16px;border-radius:12px;border:1px solid var(--line,#dadce0);background:#fff;cursor:pointer}
+  #side.focusing .place{font-size:20px;border-width:2px}
+  #side.focusing .place .handle,#side.focusing .place [data-up],#side.focusing .place [data-down]{display:none}
+  #side.focusing .place-head{padding:18px 14px;gap:14px}
+  #side.focusing .place-body b{font-size:26px;line-height:1.25}
+  #side.focusing .place-body small{font-size:19px}
+  #side.focusing .place-body .note{font-size:19px;white-space:pre-wrap}
+  #side.focusing .num{min-width:44px;height:44px;font-size:20px;line-height:44px}
+  #side.focusing .drivebtn,#side.focusing .donebtn,#side.focusing .photobtn,#side.focusing .wlbtn{transform:scale(1.2);transform-origin:top right;margin-bottom:10px}
   #mapToggle.on{background:#e8f0fe;border-color:#aecbfa;color:#174ea6}
 
   /* ---- Drive mode ---- */
@@ -329,7 +349,7 @@
     "That password isn't right.": "Esa contraseña no es correcta.",
     // header & menus
     "ADMIN": "ADMIN", "Undo": "Deshacer", "Hide map": "Ocultar mapa", "Show map": "Mostrar mapa", "Route lines": "Líneas de ruta",
-    "File ▾": "Archivo ▾", "👥 Drivers": "👥 Conductores", "Layout when opened": "Diseño al abrir", "Auto (fit the screen)": "Automático (según la pantalla)",
+    "File ▾": "Archivo ▾", "Menu ▾": "Menú ▾", "🗺️ Map": "🗺️ Mapa", "📋 List": "📋 Lista", "‹ Back to list": "‹ Volver a la lista", "👥 Drivers": "👥 Conductores", "Layout when opened": "Diseño al abrir", "Auto (fit the screen)": "Automático (según la pantalla)",
     "Mobile": "Móvil", "Desktop": "Computadora", "⚙ Settings": "⚙ Ajustes", "📊 Storm progress": "📊 Progreso de la tormenta",
     "🚚 Truck & helpers": "🚚 Camión y ayudantes", "Sign out of this phone": "Cerrar sesión en este teléfono", "Crew sign out": "Cerrar sesión (equipo)",
     "Admin sign out": "Cerrar sesión (admin)", "⬆ Publish to site": "⬆ Publicar en el sitio", "Import…": "Importar…", "Print current view": "Imprimir esta vista",
@@ -488,40 +508,37 @@
     <button class="btn" id="undoBtn" title="Undo (Ctrl+Z)">↶ <span class="hide-sm">Undo</span></button>
     <span id="shiftWrap"></span>
     <button class="btn" id="refillBtn" title="Salt refills this shift">🧂 Refills <b id="refillN">0</b></button>
-    <button class="btn" id="mapToggle" title="Show or hide the map">🗺️ <span id="mapToggleTxt">Hide map</span></button>
-    <label class="btn" title="Draw lines between stops in order"><input type="checkbox" id="lineToggle"> <span class="hide-sm">Route lines</span></label>
+    <div class="vseg" id="viewSeg" role="group" aria-label="Show the map or the list"><button type="button" data-vm="map">🗺️ Map</button><button type="button" data-vm="list">📋 List</button></div>
+    <label class="btn" id="lineWrap" title="Draw lines between stops in order"><input type="checkbox" id="lineToggle"> <span class="hide-sm">Route lines</span></label>
     <div class="menu" id="fileMenu">
-      <button class="btn" id="fileBtn">File ▾</button>
+      <button class="btn" id="fileBtn">Menu ▾</button>
       <div class="menu-pop">
-        <button data-act="import">Import… <small style="color:#888">(CSV, KML, GeoJSON, JSON)</small></button>
-        <hr>
-        <button data-act="exp-kml">Export KML (Google Earth / My Maps)</button>
-        <button data-act="exp-csv">Export CSV (spreadsheet)</button>
-        <button data-act="exp-geojson">Export GeoJSON</button>
-        <button data-act="exp-json">Export backup (.json)</button>
-        <hr>
-        <button data-act="print">Print current view</button>
-        <hr>
-        <button data-act="crew-in" class="crew-out-only local-only">🔓 Crew Sign-In (show codes)</button>
-        <button data-act="progress" class="edit-only">📊 Storm progress</button>
-        <button data-act="truck">🚚 Truck &amp; helpers</button>
-        <button data-act="lang" id="langBtn">Español</button>
-        <button data-act="crew-out" class="crew-only local-only">Crew sign out</button>
-        <button data-act="sections" class="site-only">🏠 East-West sections</button>
-        <button data-act="signout" class="site-only view-only">Sign out of this phone</button>
-        <hr>
-        <button data-act="admin-in" class="view-only">🔑 Use a different passcode</button>
-        <button data-act="settings" class="edit-only">⚙ Settings</button>
-        <button data-act="publish" class="edit-only">⬆ Publish to site</button>
-        <button data-act="runs-sheet" class="edit-only">📋 Update Runs tab in sheet</button>
-        <button data-act="admin-out" class="edit-only">Admin sign out</button>
-        <hr>
         <div style="padding:4px 10px;font-size:12px;color:#888">Layout when opened</div>
         <button data-act="lay-desktop"><span class="chk" data-chk="desktop"></span>Desktop</button>
         <button data-act="lay-mobile"><span class="chk" data-chk="mobile"></span>Mobile</button>
         <button data-act="lay-auto"><span class="chk" data-chk="auto"></span>Auto (fit the screen)</button>
+        <hr>
+        <button data-act="settings" class="edit-only">⚙ Settings</button>
+        <button data-act="publish" class="edit-only">⬆ Publish to site</button>
+        <button data-act="admin-out" class="edit-only">Admin sign out</button>
+        <button data-act="signout" class="site-only view-only">Sign out of this phone</button>
+        <button data-act="crew-out" class="crew-only local-only">Crew sign out</button>
+        <button data-act="admin-in" class="view-only">🔑 Use a different passcode</button>
+        <hr>
+        <button data-act="truck">🚚 Truck &amp; helpers</button>
+        <button data-act="sections" class="site-only">🏠 East-West sections</button>
+        <button data-act="lang" id="langBtn">Español</button>
+        <button data-act="crew-in" class="crew-out-only local-only">🔓 Crew Sign-In (show codes)</button>
+        <hr>
+        <button data-act="import">Import… <small style="color:#888">(CSV, KML, GeoJSON, JSON)</small></button>
+        <button data-act="exp-kml">Export KML (Google Earth / My Maps)</button>
+        <button data-act="exp-csv">Export CSV (spreadsheet)</button>
+        <button data-act="exp-geojson">Export GeoJSON</button>
+        <button data-act="exp-json">Export backup (.json)</button>
+        <button data-act="print">Print current view</button>
+        <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 p</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 r</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -618,7 +635,27 @@ function save(){
   if (!ADMIN && window.EMBEDDED_MAP) return;   // drivers and viewers never store their own copy of the routes
   S.savedAt = Date.now(); S.savedBy = ADMIN ? "admin" : "";
   lsSet("routemaps:" + S.id, S); lsSet("routemaps:last", S.id);
+  if (ADMIN) scheduleRunsSync();
 }
+// ---------- Runs tab keeps itself up to date: a couple of minutes after the admin stops editing runs, it is re-measured and sent ----------
+let runsSyncT = null;
+function runsSig(){   // changes whenever a run is added, renamed, recoloured, or its stops change or move
+  let h = 0; const str = JSON.stringify((S.lists || []).map(l => [l.id, l.name, l.color, (l.places || []).map(p => [p.id, p.stopNo, p.lat && +(+p.lat).toFixed(5), p.lng && +(+p.lng).toFixed(5)])]));
+  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+  return String(h);
+}
+function scheduleRunsSync(delay){
+  if (window.__SECTION === "disposal" || !ADMIN) return;
+  clearTimeout(runsSyncT);
+  runsSyncT = setTimeout(async () => {
+    if (!ADMIN || !ADMIN_KEYS || !logUrl() || !navigator.onLine) return;   // only when already signed in as admin: never asks for the passcode
+    if (typeof NAV !== "undefined" && NAV.on){ scheduleRunsSync(); return; }   // not while driving
+    if (runsSig() === lsGet("routemaps:runsSig")) return;                    // nothing changed since the last update
+    await updateRunsSheet(true);
+  }, delay || 120000);
+}
+window.__runsSync = scheduleRunsSync;
+setTimeout(() => scheduleRunsSync(20000), 0);   // also catch up shortly after the admin opens the app
 function commit(fn, opts={}){
   if (!ADMIN && !opts.view){ toast("View only. Only the admin can change routes."); render({noFit: true}); return; }
   undoStack.push(JSON.stringify(S)); if (undoStack.length > 60) undoStack.shift();
@@ -839,7 +876,10 @@ function renderSide(){
   const side = $("#side");
   const l = ui.openList && getList(ui.openList);
   if (!l){ ui.openList = null; side.innerHTML = listsView(); bindListsView(); }
-  else { side.innerHTML = detailView(l); bindDetailView(l); }
+  else { if (ui.focusPlace && !l.places.some(p => p.id === ui.focusPlace)) ui.focusPlace = null;
+    side.innerHTML = detailView(l); bindDetailView(l); }
+  side.classList.toggle("focusing", !!(l && ui.focusPlace));
+  if (!l) ui.focusPlace = null;
   $("#undoBtn").disabled = !undoStack.length;
 }
 function listsView(){
@@ -881,8 +921,7 @@ function detailView(l){
       <button class="btn primary" id="drive">🚗 Drive</button>
       <button class="btn" id="dropPin">📍 Drop pin</button>
       <button class="btn" id="fit">Zoom to list</button>
-      <button class="btn ${l.visible?"":"on"}" id="vis">${l.visible?"Hide":"Show"}</button>
-      <div class="menu" id="listMenu"><button class="btn" id="listMenuBtn">More ▾</button>
+      ${ADMIN ? `<div class="menu" id="listMenu"><button class="btn" id="listMenuBtn">More ▾</button>
         <div class="menu-pop">
           <button data-lact="dup">Duplicate list</button>
           <button data-lact="reverse">Reverse order</button>
@@ -891,11 +930,13 @@ function detailView(l){
           <button data-lact="csv">Export this list (CSV)</button>
           <button data-lact="kml">Export this list (KML)</button>
           <hr><button data-lact="del" style="color:var(--danger)">Delete list</button>
-        </div></div>
+        </div></div>` : ""}
     </div>
     <div class="section-title">${l.places.length} place${l.places.length===1?"":"s"} · in your order</div>
     <div id="runTime"></div>
-    <div id="places">${l.places.map((p,i) => placeCard(l,p,i,others)).join("")}</div>
+    <div class="focusbar"><button type="button" id="focusBack">‹ Back to list</button></div>
+    <div id="places">${(() => { const fi = ui.focusPlace ? l.places.findIndex(p => p.id === ui.focusPlace) : -1;
+      return fi >= 0 ? placeCard(l, l.places[fi], fi, others) : l.places.map((p,i) => placeCard(l,p,i,others)).join(""); })()}</div>
     ${l.places.length ? `<div class="hint edit-hint">Drag ⋮⋮ (or use ▲▼) to change order. Drag a pin on the map to move it.</div>` : `<div class="hint">Search above or drop a pin to add the first place.</div>`}`;
 }
 // 🚗 starts the app's own Drive (turn-by-turn) from where the phone is now to this property
@@ -959,13 +1000,12 @@ function addPlace(l, data){
 }
 function bindDetailView(l){
   const side = $("#side");
-  $("#back").onclick = () => { ui.openList = null; ui.selPlace = ui.editPlace = null; ui.results = null; ui.q = ""; render(); };
+  $("#back").onclick = () => { ui.openList = null; ui.focusPlace = null; ui.selPlace = ui.editPlace = null; ui.results = null; ui.q = ""; render(); };
   $("#lName").onchange = e => commit(() => { l.name = e.target.value.trim() || "Untitled list"; }, {noFit: true});
   $("#lColor").onchange = e => commit(() => { l.color = e.target.value; });
   $("#fit").onclick = () => fitList(l);
   showRunTime(l);
   $("#drive").onclick = () => { unlockSpeech(); driveRun(l); };
-  $("#vis").onclick = () => commit(() => { l.visible = !l.visible; }, {view: true});
   $("#dropPin").onclick = () => startPick("Click the map to add a place to “" + l.name + "”", async ll => {
     const p = addPlace(l, {name: "", lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6)});
     ui.editPlace = p.id; renderSide(); scrollToPlace(p.id);
@@ -984,8 +1024,8 @@ function bindDetailView(l){
     map.setView([r.lat, r.lng], Math.max(map.getZoom(), 16)); toast("Added to the bottom of " + l.name);
   });
   // list menu
-  const lm = $("#listMenu"); $("#listMenuBtn").onclick = ev => { ev.stopPropagation(); lm.classList.toggle("open"); };
-  lm.querySelectorAll("[data-lact]").forEach(b => b.onclick = () => { lm.classList.remove("open"); const a = b.dataset.lact;
+  const lm = $("#listMenu"); if (lm) $("#listMenuBtn").onclick = ev => { ev.stopPropagation(); lm.classList.toggle("open"); };
+  if (lm) lm.querySelectorAll("[data-lact]").forEach(b => b.onclick = () => { lm.classList.remove("open"); const a = b.dataset.lact;
     if (a === "dup"){ const c = JSON.parse(JSON.stringify(l)); c.id = uid(); c.name = l.name + " (copy)"; c.places.forEach(p => p.id = uid()); commit(() => S.lists.splice(S.lists.indexOf(l)+1, 0, c)); ui.openList = c.id; render(); }
     if (a === "reverse") commit(() => l.places.reverse(), {noFit: true});
     if (a === "offline") saveOffline(l);
@@ -995,7 +1035,8 @@ function bindDetailView(l){
     if (a === "del"){ if (!confirm(`Delete “${l.name}” and its ${l.places.length} places? (You can Undo.)`)) return; commit(() => S.lists.splice(S.lists.indexOf(l), 1)); ui.openList = null; render(); toast("List deleted. Undo to restore."); }
   });
   // places
-  side.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { const f = findPlace(el.dataset.go); ui.selPlace = f.place.id; renderSide();
+  const fb = $("#focusBack"); if (fb) fb.onclick = () => { const id = ui.focusPlace; ui.focusPlace = null; renderSide(); $("#side").scrollTop = 0; if (id) setTimeout(() => scrollToPlace(id), 30); };
+  side.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { const f = findPlace(el.dataset.go); ui.selPlace = f.place.id; ui.focusPlace = f.place.id; renderSide(); $("#side").scrollTop = 0;
     if (hasLoc(f.place)){ map.setView([f.place.lat, f.place.lng], Math.max(map.getZoom(), 17)); markers[f.place.id] && markers[f.place.id].openPopup(); } });
   side.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => { ui.editPlace = ui.editPlace === el.dataset.edit ? null : el.dataset.edit; ui.selPlace = el.dataset.edit; renderSide(); scrollToPlace(el.dataset.edit); });
   const move = (id, d) => { const i = l.places.findIndex(p => p.id === id), j = i + d; if (j < 0 || j >= l.places.length) return; commit(() => { const [x] = l.places.splice(i,1); l.places.splice(j,0,x); }, {noFit: true}); };
@@ -1320,7 +1361,7 @@ async function updateRunsSheet(quiet){
   if (window.__SECTION === "disposal") return;
   if (!ADMIN || !logUrl()) return quiet ? null : toast("Set up the completion log first (File → ⚙ Settings).", 4000);
   if (!quiet) toast("Measuring every run… (about a minute)", 4000);
-  const runs = [];
+  const sig = runsSig(), runs = [];
   for (const l of S.lists){
     const st = navStops(l).filter(x => x.target);
     let r = null; try { r = await runTime(l); } catch(e){}
@@ -1328,7 +1369,7 @@ async function updateRunsSheet(quiet){
     if (st.length > 1) await new Promise(res => setTimeout(res, 350));
   }
   const j = await adminApi("runs.save", {runs});
-  if (j && j.ok){ lsSet("routemaps:runsSheetAt", Date.now()); if (!quiet) toast("✓ Runs tab updated in the spreadsheet", 3500); }
+  if (j && j.ok){ lsSet("routemaps:runsSheetAt", Date.now()); lsSet("routemaps:runsSig", sig); if (!quiet) toast("✓ Runs tab updated in the spreadsheet", 3500); }
   else if (!quiet) toast(j && j.error === "Unknown action" ? "The Runs tab needs the updated Google Sheet script (Code.gs)." : "Couldn't update the Runs tab: " + apiErr(j), 5000);
 }
 async function publishSite(){
@@ -2157,7 +2198,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 p";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-03 r";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2219,20 +2260,24 @@ function adminSignIn(){
     let h = ""; try { h = await sha256hex(ADMIN_SALT + $("#adPw").value); } catch(err){}
     if (h !== ADMIN_HASH){ $("#adErr").textContent = "Wrong password."; $("#adPw").select(); return; }
     ADMIN = true; lsSet("routemaps:admin", ADMIN_HASH); d.close(); applyRole(); render({noFit: true});
-    toast("Admin mode: you can edit. Use File → Publish to update the site.", 4000);
+    toast("Admin mode: you can edit. Use Menu → Publish to update the site.", 4000);
   };
 }
 
 // ---------- header ----------
 $("#mapTitle").onchange = e => commit(() => { S.title = e.target.value.trim() || "Route Maps"; });
 $("#undoBtn").onclick = undo;
-function setMapHidden(h){
-  document.body.classList.toggle("mapcollapsed", h); lsSet("routemaps:mapHidden", h);
-  $("#mapToggleTxt").textContent = h ? "Show map" : "Hide map"; $("#mapToggle").classList.toggle("on", h);
-  if (!h) setTimeout(() => map.invalidateSize(), 60);
+// Map or List: only one shows at a time (Drive mode always shows the map)
+function setView(v){
+  v = v === "map" ? "map" : "list";
+  document.body.classList.toggle("mapcollapsed", v === "list"); document.body.classList.toggle("listcollapsed", v === "map");
+  lsSet("routemaps:viewMode", v);
+  document.querySelectorAll("#viewSeg [data-vm]").forEach(b => b.classList.toggle("on", b.dataset.vm === v));
+  if (v === "map") setTimeout(() => map.invalidateSize(), 60);
 }
-$("#mapToggle").onclick = () => setMapHidden(!document.body.classList.contains("mapcollapsed"));
-setMapHidden(!!lsGet("routemaps:mapHidden"));
+function setMapHidden(h){ setView(h ? "list" : "map"); }
+document.querySelectorAll("#viewSeg [data-vm]").forEach(b => b.onclick = () => setView(b.dataset.vm));
+setView(lsGet("routemaps:viewMode") || "list");
 (function(){ // drag the bar under the map to make it taller or shorter (phone layout)
   // the list under the map always keeps at least ~230px, so a tall map can never squeeze it to one row
   const g = $("#mapGrip"), maxH = () => { const hd = ($("header") || {}).offsetHeight || 0; return Math.max(140, Math.min(innerHeight * 0.6, innerHeight - hd - 230)); };
