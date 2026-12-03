@@ -370,7 +370,7 @@
     "Street View": "Street View", "Aerial": "Aéreo", "Street View ↗": "Street View ↗", "Loading Street View…": "Cargando Street View…",
     "Open in Google Maps ↗": "Abrir en Google Maps ↗", "📄 Site map": "📄 Plano del sitio", "Satellite": "Satélite", "Satellite + labels": "Satélite + nombres",
     "▶ Start service": "▶ Iniciar servicio", "▶ Submit Work": "▶ Enviar trabajo", "🚗 Drive": "🚗 Ir", "1. Bin size": "1. Tamaño del contenedor", "2. Service": "2. Servicio", "3. Material": "3. Material", "4. Payment (COD)": "4. Pago (contra entrega)", "optional": "opcional",
-    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
+    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
     "Placement": "Colocación", "Pick-Up": "Recogida", "Exchange": "Cambio", "Dump & Return": "Vaciar y regresar", "Garbage/Junk": "Basura/Desechos", "Inert": "Inerte", "Other": "Otro", "Weight & Load": "Peso y carga", "Dirt": "Tierra", "Brick": "Ladrillo", "Concrete": "Concreto", "Bulk": "Voluminoso", "Mixed": "Mixto", "Waste": "Desechos", "Custom bin size": "Tamaño personalizado", "Mixed: is it Waste or Inert?": "Mixto: ¿desechos o inerte?", "Custom bin size (e.g. 30 yd)": "Tamaño personalizado (ej. 30 yd)",
     "What material?": "¿Qué material?", "Amount collected": "Monto cobrado", "Required before you can submit": "Obligatorio para enviar", "Comments for the office (optional)": "Comentarios para la oficina (opcional)", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
     "That passcode isn't right. Check it and try again.": "Ese código no es correcto. Revíselo e intente de nuevo.", "Too many wrong tries. Wait 10 minutes and try again.": "Demasiados intentos. Espere 10 minutos e intente de nuevo.",
@@ -538,7 +538,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 r</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 s</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -2013,8 +2013,25 @@ function completeStop(l, p, i, cb){
   const places = l.places.filter((q, k) => stopNum(q, k) === num);
   doneForm(l, places.length ? places : [p], num, det => { markDone(l, p, i, true, det); cb(true); });
 }
+// 📷 first asks: take a picture now, or upload from the gallery
 function takePhoto(l, p, num, onAdded){
-  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*"; inp.multiple = true;   // pick several photos at once
+  const host = $("#dlg").open ? $("#dlg") : document.body;   // inside an open form, or the form would block it
+  const old = document.getElementById("photoAsk"); if (old) old.remove();
+  const ov = document.createElement("div"); ov.id = "photoAsk";
+  ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))";
+  const B = "display:block;width:100%;font:600 18px system-ui,sans-serif;padding:16px;border-radius:14px;border:0;margin-top:10px;cursor:pointer";
+  ov.innerHTML = `<div style="background:#fff;border-radius:18px;padding:14px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
+    <div style="font:600 15px system-ui,sans-serif;color:#5f6368;text-align:center;padding:4px 0 2px">Photo for stop ${esc(String(num))}</div>
+    <button type="button" data-pa="cam" style="${B};background:#1a73e8;color:#fff">📷 Take a Picture</button>
+    <button type="button" data-pa="gal" style="${B};background:#e8f0fe;color:#174ea6">🖼️ Upload From Gallery</button>
+    <button type="button" data-pa="x" style="${B};background:#f1f3f4;color:#3c4043">Cancel</button></div>`;
+  ov.onclick = e => { const b = e.target.closest("[data-pa]"); if (!b && e.target !== ov) return; ov.remove();
+    if (b && b.dataset.pa !== "x") pickPhotos(l, p, num, onAdded, b.dataset.pa === "cam"); };
+  host.appendChild(ov);
+}
+function pickPhotos(l, p, num, onAdded, camera){
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
+  if (camera) inp.setAttribute("capture", "environment"); else inp.multiple = true;   // camera: one shot at a time; gallery: pick several
   inp.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; ($("#dlg").open ? $("#dlg") : document.body).appendChild(inp);   // inside an open form, or the page would block it
   setTimeout(() => inp.remove(), 10 * 60000);
   inp.onchange = async () => {
@@ -2198,7 +2215,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 r";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-03 s";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
