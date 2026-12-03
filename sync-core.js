@@ -70,6 +70,10 @@
   }
   // stop: {n, customer, location, crossroads, tasks}
   function stopPins(stop){
+    const sb = sbCount(stop.sb);
+    return stopPins0(stop).map(pin => sb == null ? pin : {...pin, sb});
+  }
+  function stopPins0(stop){
     const n = String(stop.n).trim(), cust = stop.customer || "", loc = String(stop.location || "").trim(), cross = stop.crossroads || "";
     const tasks = String(stop.tasks || "").trim() || "Empty";
     if (!/^\d/.test(loc)){
@@ -90,7 +94,9 @@
     return [{name: base + (tag ? " " + tag[0] : ""), note: `#${n} -${inc} ${tasks}`.replace("-  ", "- "), kind: "plain", key: norm(base + (tag ? " " + tag[0] : "")), loc}];
   }
   // Master List table row (array of cell texts) -> stop object. Column 9 holds the salt tasks.
-  const rowToStop = row => ({n: row[0], customer: row[1], location: row[2], crossroads: row[3], tasks: row[9]});
+  // Column 8 (SB) is the number of salt boxes on the property: a number, or "No" for none.
+  const rowToStop = row => ({n: row[0], customer: row[1], location: row[2], crossroads: row[3], sb: row[8], tasks: row[9]});
+  const sbCount = v => { v = String(v == null ? "" : v).trim(); return /^\d+$/.test(v) ? +v : /^no/i.test(v) ? 0 : null; };
 
   // Free geocoder used for brand-new addresses the database has no coordinates for
   async function photon(name){
@@ -128,10 +134,10 @@
       (r.stops || []).filter(s => s && String(s.n || "").trim() && String(s.location || "").trim()).forEach(stop => stopPins(stop).forEach(pin => {
         const o = findOld(pin, old ? old.name : listName);
         let p;
-        if (o){ used.add(o.p.id); p = {...o.p, name: o.p.name || pin.name, note: pin.note}; p._was = o; }
+        if (o){ used.add(o.p.id); p = {...o.p, name: o.p.name || pin.name, note: pin.note}; if (pin.sb != null) p.sb = pin.sb; p._was = o; }
         else {
           const c = coords[norm(pin.loc)] || null;
-          p = {id: uid(), name: pin.name, address: "", note: pin.note, lat: c ? c[0] : null, lng: c ? c[1] : null};
+          p = {id: uid(), name: pin.name, address: "", note: pin.note, lat: c ? c[0] : null, lng: c ? c[1] : null}; if (pin.sb != null) p.sb = pin.sb;
           if (!c) geocodeQ.push(p); p._new = true;
         }
         places.push(p);
@@ -142,7 +148,7 @@
       const removed = oldPl.filter(p => !keep.has(p.id)).map(p => p.name);
       const commonOld = oldPl.filter(p => keep.has(p.id)).map(p => p.id), commonNew = places.filter(p => commonOld.includes(p.id)).map(p => p.id);
       const reordered = commonOld.join() !== commonNew.join();
-      const noteCh = places.filter(p => p._was && (p._was.full || "") !== p.note).length;
+      const noteCh = places.filter(p => p._was && ((p._was.full || "") !== p.note || (p._was.p.sb ?? null) !== (p.sb ?? null))).length;   // salt-box count changes count as note changes
       summary.push({name: listName, added, removed, reordered, noteCh, isNew: !old, before: oldPl.length, after: places.length});
       newLists.push({id: old ? old.id : uid(), name: listName, color: old ? old.color : "#1a73e8", visible: true, places});
       log(`\u{2022} ${listName}: ${places.length} pins`);

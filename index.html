@@ -71,6 +71,14 @@
   .place-body b{display:block;word-break:break-word}
   .place-body small{color:var(--muted);display:block;word-break:break-word}
   .place-body .note{color:#3c4352;font-size:12.5px;white-space:pre-wrap;margin-top:2px}
+  .scope{white-space:normal!important}
+  .scope ul{margin:2px 0 0;padding-left:1.15em}
+  .scope li{margin:1px 0}
+  .scope-head{font-weight:600}
+  .scope-notes{margin-top:3px}
+  .scope b,.sbline b,#side.focusing .place-body .scope b,#side.focusing .place-body .sbline b{font-size:inherit!important;line-height:inherit}
+  .sbline{margin-top:4px;font-size:.95em;color:#3c4352;background:#f1f3f4;border-radius:8px;padding:2px 8px;display:inline-block}
+  #side.focusing .sbline{font-size:19px;padding:4px 10px}
   .warn{color:#b26a00;font-size:12px}
   .place-actions{display:flex;flex:none}
   .edit{padding:0 8px 10px 40px;display:grid;gap:6px}
@@ -370,7 +378,7 @@
     "Street View": "Street View", "Aerial": "Aéreo", "Street View ↗": "Street View ↗", "Loading Street View…": "Cargando Street View…",
     "Open in Google Maps ↗": "Abrir en Google Maps ↗", "📄 Site map": "📄 Plano del sitio", "Satellite": "Satélite", "Satellite + labels": "Satélite + nombres",
     "▶ Start service": "▶ Iniciar servicio", "▶ Submit Work": "▶ Enviar trabajo", "🚗 Drive": "🚗 Ir", "1. Bin size": "1. Tamaño del contenedor", "2. Service": "2. Servicio", "3. Material": "3. Material", "4. Payment (COD)": "4. Pago (contra entrega)", "optional": "opcional",
-    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
+    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "🧂 Salt boxes:": "🧂 Cajas de sal:", "None": "Ninguna", "Notes:": "Notas:", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
     "Placement": "Colocación", "Pick-Up": "Recogida", "Exchange": "Cambio", "Dump & Return": "Vaciar y regresar", "Garbage/Junk": "Basura/Desechos", "Inert": "Inerte", "Other": "Otro", "Weight & Load": "Peso y carga", "Dirt": "Tierra", "Brick": "Ladrillo", "Concrete": "Concreto", "Bulk": "Voluminoso", "Mixed": "Mixto", "Waste": "Desechos", "Custom bin size": "Tamaño personalizado", "Mixed: is it Waste or Inert?": "Mixto: ¿desechos o inerte?", "Custom bin size (e.g. 30 yd)": "Tamaño personalizado (ej. 30 yd)",
     "What material?": "¿Qué material?", "Amount collected": "Monto cobrado", "Required before you can submit": "Obligatorio para enviar", "Comments for the office (optional)": "Comentarios para la oficina (opcional)", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
     "That passcode isn't right. Check it and try again.": "Ese código no es correcto. Revíselo e intente de nuevo.", "Too many wrong tries. Wait 10 minutes and try again.": "Demasiados intentos. Espere 10 minutos e intente de nuevo.",
@@ -538,7 +546,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 s</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 t</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -713,7 +721,7 @@ function popupHtml(l, p, i){
   const isD = getDone(l).has(stopNum(p, i));
   const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${isD ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
   return `<div class="pop">${acts}${photo}<b>${stopNum(p, i)}. ${esc(p.name || "Untitled")}</b>${p.address ? `<small>${esc(p.address)}</small>` : ""}
-    <small>${esc(l.name)}</small>${noteOf(p) ? `<div class="note">${esc(noteOf(p))}</div>` : ""}${smChip(p)}
+    <small>${esc(l.name)}</small>${scopeHtml(p)}${sbHtml(p)}${smChip(p)}
     <div class="links"><a href="#" data-edit="${p.id}">Edit</a>${dir ? `<a href="${dir}" target="_blank" rel="noopener">Directions</a><a href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a>` : ""}</div></div>`;
 }
 // Done / Photo buttons in map popups and the list (one handler, works after any re-render)
@@ -920,7 +928,6 @@ function detailView(l){
     <div class="toolbar">
       <button class="btn primary" id="drive">🚗 Drive</button>
       <button class="btn" id="dropPin">📍 Drop pin</button>
-      <button class="btn" id="fit">Zoom to list</button>
       ${ADMIN ? `<div class="menu" id="listMenu"><button class="btn" id="listMenuBtn">More ▾</button>
         <div class="menu-pop">
           <button data-lact="dup">Duplicate list</button>
@@ -957,6 +964,20 @@ document.addEventListener("click", e => {
   if (NAV.on) stopNav();
   ui.selPlace = f.place.id; driveRun(f.list);
 }, true);
+// Scope of work as a bullet list: the database writes tasks as one line split by ";" "," or "+", with "Notes:" at the end
+function scopeHtml(p, cls){
+  const t = String(noteOf(p) || "").trim(); if (!t) return "";
+  let head = "", body = t;
+  const m = /^#\s*\d+\s*(.*?)\s*-\s+([\s\S]*)$/.exec(t);
+  if (m){ head = (m[1] || "").trim(); body = (m[2] || "").trim(); }
+  else body = t.replace(/^#\s*\d+\s*-?\s*/, "");
+  let notes = ""; const ni = body.search(/\bNotes?:/i);
+  if (ni >= 0){ notes = body.slice(ni).replace(/^Notes?:\s*/i, "").trim(); body = body.slice(0, ni).trim(); }
+  const items = body.split(/\s*(?:;|\+|,(?![^()]*\)))\s*/).map(x => x.replace(/^[-•.\s]+|[.\s]+$/g, "")).filter(Boolean);
+  return `<div class="${cls || "note"} scope">${head ? `<div class="scope-head">${esc(head)}</div>` : ""}${items.length ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${notes ? `<div class="scope-notes"><b>Notes:</b> ${esc(notes)}</div>` : ""}</div>`;
+}
+// Salt boxes on the property (from the snow database, read-only)
+const sbHtml = p => p.sb == null || p.sb === "" ? "" : `<div class="sbline">🧂 Salt boxes: <b>${+p.sb ? +p.sb : "None"}</b></div>`;
 function placeCard(l,p,i,others){
   const editing = ui.editPlace === p.id, isDone = getDone(l).has(stopNum(p, i));
   return `<div class="place${ui.selPlace===p.id?" sel":""}${isDone?" done":""}" data-id="${p.id}" id="pl-${p.id}">
@@ -964,7 +985,7 @@ function placeCard(l,p,i,others){
       <span class="handle" title="Drag to reorder">⋮⋮</span>
       <span class="num" style="background:${l.color}">${stopNum(p, i)}</span>
       <div class="place-body" data-go="${p.id}"><b>${esc(p.name || "Untitled")}</b>${p.address?`<small>${esc(p.address)}</small>`:""}
-        ${noteOf(p) && !editing ? `<div class="note">${esc(noteOf(p))}</div>` : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
+        ${noteOf(p) && !editing ? scopeHtml(p) : ""}${!editing ? sbHtml(p) : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
       <div class="place-actions">
         <div class="actcol">${driveBtn(p)}${(() => { const t0 = timerGet(l, stopNum(p, i));
           return isDone && !t0 ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
@@ -1003,7 +1024,6 @@ function bindDetailView(l){
   $("#back").onclick = () => { ui.openList = null; ui.focusPlace = null; ui.selPlace = ui.editPlace = null; ui.results = null; ui.q = ""; render(); };
   $("#lName").onchange = e => commit(() => { l.name = e.target.value.trim() || "Untitled list"; }, {noFit: true});
   $("#lColor").onchange = e => commit(() => { l.color = e.target.value; });
-  $("#fit").onclick = () => fitList(l);
   showRunTime(l);
   $("#drive").onclick = () => { unlockSpeech(); driveRun(l); };
   $("#dropPin").onclick = () => startPick("Click the map to add a place to “" + l.name + "”", async ll => {
@@ -2215,7 +2235,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 s";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-03 t";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3090,7 +3110,7 @@ function navBottom(s, meta, extra=""){
       <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small>${meta ? esc(meta) + " · " : ""}Stop ${NAV.idx+1} of ${st.length} · ${doneN} done</small>
       ${(() => { if (!getDone(NAV.list).has(s.num)) return ""; const v = getDoneT(NAV.list)[s.num] || (NAV.sv && NAV.sv.get(s.num)) || {};
         return `<div style="background:#fef7e0;border:1px solid #f9e29c;color:#7a4f01;border-radius:8px;padding:6px 10px;margin-top:6px;font-weight:600">⚠ Already serviced on this run${v.t ? " at " + fmtT(v.t) : ""}${v.by ? " · " + esc(v.by) : ""}</div>`; })()}
-      ${noteOf(s.places[0]) ? `<div class="nav-note">${esc(noteOf(s.places[0]))}</div>` : ""}</div></div>
+      ${scopeHtml(s.places[0], "nav-note")}${sbHtml(s.places[0])}</div></div>
     ${extra}
     ${NAV.arrivedAt ? "" : workRows(s)}
     <div class="nav-btns">
