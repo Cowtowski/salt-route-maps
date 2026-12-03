@@ -434,7 +434,7 @@
     "Type the helper's 10-digit phone number.": "Escriba el teléfono de 10 dígitos del ayudante.", "That person is already one of your helpers.": "Esa persona ya es uno de sus ayudantes.", "👷 Helpers": "👷 Ayudantes", "(tick who's with you today)": "(marque quién está con usted hoy)",
     "Each helper signs in on their own phone with their own PIN and sees your runs.": "Cada ayudante entra en su propio teléfono con su propio PIN y ve sus rutas.", "Loading helpers…": "Cargando ayudantes…",
     "Can record work": "Puede registrar trabajo", "(off = view only)": "(apagado = solo ver)", "(no PIN)": "(sin PIN)", "Couldn't load your helpers. Check your signal.": "No se pudieron cargar sus ayudantes. Revise su señal.", "Signing out…": "Cerrando sesión…", "Sign out?": "¿Cerrar sesión?", "Sign out": "Cerrar sesión", "No helpers yet.": "Todavía no hay ayudantes.",
-    "Helper's first & last name": "Nombre y apellido del ayudante", "Phone (optional)": "Teléfono (opcional)", "Phone": "Teléfono", "📱 Phone": "📱 Teléfono", "SMS and WhatsApp open with this number and the message already filled in. Just tap Send.": "SMS y WhatsApp se abren con este número y el mensaje ya escrito. Solo toque Enviar.", "Back": "Atrás", "Yes": "Sí", "No": "No", "Done": "Hecho",
+    "Helper's first & last name": "Nombre y apellido del ayudante", "Phone (optional)": "Teléfono (opcional)", "Phone": "Teléfono", "📱 Phone": "📱 Teléfono", "💬 SMS texts this number straight from the office number. WhatsApp opens with the message filled in.": "💬 SMS envía el mensaje a este número directamente desde el número de la oficina. WhatsApp se abre con el mensaje ya escrito.", "Add a 10-digit phone number first.": "Primero agregue un número de teléfono de 10 dígitos.", "Back": "Atrás", "Yes": "Sí", "No": "No", "Done": "Hecho",
     // tooltips
     "Undo (Ctrl+Z)": "Deshacer (Ctrl+Z)", "Show or hide the map": "Mostrar u ocultar el mapa", "Draw lines between stops in order": "Dibujar líneas entre las paradas en orden",
     "Drag to resize the map": "Arrastre para cambiar el tamaño del mapa", "Take or upload a photo": "Tomar o subir una foto", "Mark done": "Marcar como hecha", "Start service": "Iniciar servicio", "Stop and record progress": "Detener y registrar avance", "Mark not done": "Marcar como no hecha",
@@ -550,7 +550,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 z</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 z3</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -1247,6 +1247,23 @@ function addMyHelper(back, onAdded){
 // The message a helper gets: their PIN, in English or Spanish, by SMS / WhatsApp to their phone
 // SMS goes out through the office's SMSText.php: Snow line for East-West Snow, Dispatch line for Disposal / Commercial
 const smsLine = () => isDispLike() ? "Dispatch" : "Snow";
+// 💬 SMS buttons: send from the office number through Plivo; if that can't happen, open the phone's messages app instead
+async function officeSms(btn, phone, text, opts){
+  opts = opts || {};
+  const digits = String(phone || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  const fallback = why => { if (why) toast(why + " Opening your messages app instead.", 4500);
+    setTimeout(() => { location.href = "sms:" + (digits.length === 10 ? "+1" + digits : "") + "?&body=" + encodeURIComponent(text); }, why ? 900 : 0); };
+  if (!ADMIN && !opts.helperId) return fallback("");
+  if (digits.length !== 10) return toast("Add a 10-digit phone number first.", 3500);
+  if (text.length > 1000) return fallback("That message is too long to send from the office number.");
+  const label = btn && btn.textContent; if (btn){ btn.disabled = true; btn.textContent = "Sending…"; }
+  let r = null; try { r = ADMIN ? await adminApi("sms.send", {to: [digits], text, app: smsLine()})
+                            : await apiCall({action: "sms.helper", pin: ACCESS && ACCESS.pin, helperId: opts.helperId, text}, 30000); } catch(e){}
+  if (btn){ btn.disabled = false; btn.textContent = label; }
+  if (r && r.ok) return toast("💬 Text sent from the office number to " + (opts.name || phone), 3500);
+  const err = r && (r.error || (r.results && r.results[0] && r.results[0].error));
+  fallback("Couldn't send from the office number" + (err ? " (" + err + ")." : "."));
+}
 async function openSms(){
   if (!ADMIN) return;
   $("#dlgBody").innerHTML = `<h3>💬 Text crew</h3><p>Loading phone numbers…</p><footer><button class="btn" id="smClose">Close</button></footer>`;
@@ -1264,22 +1281,23 @@ async function openSms(){
     <div class="row" style="justify-content:space-between;align-items:center"><b>To</b><span style="font-size:14px"><a href="#" id="smAllD">All drivers</a> · <a href="#" id="smAll">Everyone</a> · <a href="#" id="smNone">None</a></span></div>
     <input id="smQ" type="search" placeholder="🔍 Search" style="${fld};margin:6px 0">
     <div id="smList" style="max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px">${ok.map((p, i) => `<label data-q="${esc((p.name + " " + p.kind + " " + p.phone).toLowerCase())}" style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1f3f4">
-      <input type="checkbox" data-sm="${i}"><span style="min-width:0"><b>${esc(p.name)}</b> <small style="color:#6b7385">${esc(p.kind)} · ${esc(p.phone)}</small></span></label>`).join("") || `<p style="color:#6b7385">No one has a phone number saved yet.</p>`}</div>
+      <input type="checkbox" data-smx="${i}"><span style="min-width:0"><b>${esc(p.name)}</b> <small style="color:#6b7385">${esc(p.kind)} · ${esc(p.phone)}</small></span></label>`).join("") || `<p style="color:#6b7385">No one has a phone number saved yet.</p>`}</div>
     <input id="smExtra" type="text" inputmode="tel" placeholder="Other numbers (optional, separate with commas)" style="${fld};margin:8px 0">
     <textarea id="smText" placeholder="Message" style="${fld};min-height:110px;font:15px/1.4 system-ui"></textarea>
     <small id="smCount" style="color:#6b7385"></small>
     <footer><button class="btn" id="smClose">Close</button><button class="btn primary" id="smGo" disabled>📲 Send</button></footer>`;
   $("#smFrom").value = smsLine();
-  const boxes = () => [...$("#smList").querySelectorAll("[data-sm]")];
-  const targets = () => { const t = boxes().filter(b => b.checked).map(b => ok[+b.dataset.sm].phone);
+  const boxes = () => [...$("#smList").querySelectorAll("[data-smx]")];
+  const targets = () => { const t = boxes().filter(b => b.checked).map(b => ok[+b.dataset.smx].phone);
     String($("#smExtra").value || "").split(/[,;\n]+/).forEach(x => { if (x.replace(/\D/g, "").length >= 10) t.push(x.trim()); });
     return [...new Set(t.map(x => x.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "")))].filter(x => x.length === 10); };
   const upd = () => { const n = targets().length, len = $("#smText").value.length;
     $("#smCount").textContent = `${n} recipient${n === 1 ? "" : "s"} · ${len} character${len === 1 ? "" : "s"}${len > 160 ? " (sent as " + Math.ceil(len / 153) + " texts)" : ""}`;
+    if (!n || !$("#smText").value.trim()) $("#smCount").textContent += !n ? " · tick at least one person" : " · type a message to send";
     $("#smGo").disabled = !n || !$("#smText").value.trim(); };
   $("#dlgBody").addEventListener("input", upd); $("#dlgBody").addEventListener("change", upd); upd();
   $("#smQ").oninput = () => { const q = $("#smQ").value.trim().toLowerCase(); $("#smList").querySelectorAll("[data-q]").forEach(l => l.style.display = !q || l.dataset.q.includes(q) ? "" : "none"); };
-  const setAll = f => e => { e.preventDefault(); boxes().forEach(b => b.checked = f(ok[+b.dataset.sm])); upd(); };
+  const setAll = f => e => { e.preventDefault(); boxes().forEach(b => b.checked = f(ok[+b.dataset.smx])); upd(); };
   $("#smAllD").onclick = setAll(p => p.kind === "Driver"); $("#smAll").onclick = setAll(() => true); $("#smNone").onclick = setAll(() => false);
   $("#smClose").onclick = () => d.close();
   $("#smGo").onclick = async () => {
@@ -1305,26 +1323,17 @@ function sendHelperPin(h, driverName, back){
     <div class="pinbox"><small>PIN</small><div class="pincode">${esc(h.pin)}</div><small>${permPill(h.canSubmit)}</small></div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-ml="en" style="flex:1;justify-content:center">English</button><button class="btn" data-ml="es" style="flex:1;justify-content:center">Español ${window.__flagMX}</button></div>
     <textarea id="mhMsg" style="width:100%;box-sizing:border-box;min-height:150px;font:15px/1.4 system-ui;padding:10px;border:1px solid var(--line);border-radius:10px;margin-top:10px"></textarea>
-    ${n.length >= 11 ? `<button class="btn primary" id="mhText" style="width:100%;justify-content:center;min-height:48px;margin-top:10px;font-size:16px">📲 Text it now from the office number</button>` : ""}
     <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="mhWa" style="background:#25d366;border-color:#25d366;color:#fff">WhatsApp</button>
-      <button class="btn" id="mhSms">💬 SMS</button><button class="btn" id="mhCopy">Copy text</button></div>
-    ${n.length >= 11 ? `<small style="color:#6b7385;display:block;margin-top:6px">Opens addressed to 📱 ${esc(h.phone)}. Just tap Send.</small>` : ""}
+      <button class="btn primary" id="mhSms">💬 SMS</button><button class="btn" id="mhCopy">Copy text</button></div>
+    ${n.length >= 11 ? `<small style="color:#6b7385;display:block;margin-top:6px">💬 SMS texts 📱 ${esc(h.phone)} straight from the office number.</small>` : ""}
     <footer><button class="btn" id="mhDone">Done</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
   const setLang = l => { lang = l; $("#mhMsg").value = msgs[l](); $("#dlgBody").querySelectorAll("[data-ml]").forEach(b => b.classList.toggle("primary", b.dataset.ml === l)); };
   $("#dlgBody").querySelectorAll("[data-ml]").forEach(b => b.onclick = () => setLang(b.dataset.ml)); setLang(lang);
   const txt = () => encodeURIComponent($("#mhMsg").value);
   $("#mhWa").onclick = () => window.open("https://wa.me/" + (n.length >= 11 ? n : "") + "?text=" + txt(), "_blank", "noopener");
-  $("#mhSms").onclick = () => { location.href = "sms:" + (n.length >= 11 ? "+" + n : "") + "?&body=" + txt(); };
+  $("#mhSms").onclick = () => officeSms($("#mhSms"), h.phone, $("#mhMsg").value, {helperId: h.id, name: h.name});
   $("#mhCopy").onclick = async () => { try { await navigator.clipboard.writeText($("#mhMsg").value); toast("Copied"); } catch(e){ $("#mhMsg").select(); } };
-  const mt = $("#mhText"); if (mt) mt.onclick = async () => {
-    mt.disabled = true; mt.textContent = "Sending…";
-    let r = null; try { r = ADMIN ? await adminApi("sms.send", {to: [h.phone], text: $("#mhMsg").value, app: smsLine()})
-                              : await apiCall({action: "sms.helper", pin: ACCESS && ACCESS.pin, helperId: h.id, text: $("#mhMsg").value}, 30000); } catch(e){}
-    mt.disabled = false; mt.textContent = "📲 Text it now from the office number";
-    if (r && r.ok) toast("📲 Text sent to " + (h.name || h.phone), 3500);
-    else toast("Couldn't send the text" + (r && (r.error || (r.results && r.results[0] && r.results[0].error)) ? ": " + (r.error || r.results[0].error) : ". Use 💬 SMS instead."), 5000);
-  };
   $("#mhDone").onclick = () => back ? back() : d.close();
 }
 // ---------- Shift: Start shift / End shift (drivers & helpers); where each happened goes in the Map cell ----------
@@ -2359,7 +2368,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 z";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-03 z3";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2959,7 +2968,7 @@ function openShareDialog(){
 </div>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600">📱 Phone
         <input id="shPhone" type="tel" inputmode="tel" placeholder="e.g. 416 555 0123" style="flex:1;min-width:0;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px"></label>
-      <small style="color:#3c4352;display:block;margin-top:4px">SMS and WhatsApp open with this number and the message already filled in. Just tap Send.</small>
+      <small style="color:#3c4352;display:block;margin-top:4px">💬 SMS texts this number straight from the office number. WhatsApp opens with the message filled in.</small>
       <small style="color:#3c4352;display:block;margin-top:6px">The PIN is included in the message. Runs right now: ${C.lists.map(l => esc(l.name)).join(", ") || "none"}.</small></div>
     <label style="display:none">Route
       <select id="shScope"><option value="ctx">ctx</option></select></label>
@@ -3061,7 +3070,8 @@ function openShareDialog(){
   $("#shWa").onclick = () => { const n = intl(); viaLink("https://wa.me/" + n + "?text=" + enc(ta.value), "WhatsApp"); };
   $("#shMail").onclick = () => viaLink(`mailto:?subject=${enc(title())}&body=${enc(ta.value.replace(/\r?\n/g, "\r\n"))}`, "your email app");
   $("#shGmail").onclick = () => viaLink(`https://mail.google.com/mail/?view=cm&fs=1&su=${enc(title())}&body=${enc(ta.value)}`, "Gmail");
-  $("#shSms").onclick = () => { const n = intl(); viaLink("sms:" + (n ? "+" + n : "") + "?&body=" + enc(ta.value), "your messages app"); };
+  $("#shSms").onclick = () => { if (!ADMIN){ const n = intl(); return viaLink("sms:" + (n ? "+" + n : "") + "?&body=" + enc(ta.value), "your messages app"); }
+    officeSms($("#shSms"), ph.value, ta.value, {name: C.name}); };
   // Email version: "Please press on the blue link" becomes a real link with the address hidden behind it
   $("#shCopyMail").onclick = async () => {
     const lines = ta.value.split("\n").map(line => {
