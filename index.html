@@ -81,6 +81,14 @@
   body.sec-nosalt #refillBtn,body.sec-nosalt #newList,body.sec-nosalt .list-item .handle,body.sec-nosalt .edit-hint{display:none!important}
   .sbline{margin-top:4px;font-size:.95em;color:#3c4352;background:#f1f3f4;border-radius:8px;padding:2px 8px;display:inline-block;white-space:nowrap}
   .sbline b,.scope-notes b{display:inline!important}
+  .notesw{margin-top:6px}
+  .notesbtn{font:inherit;font-size:.95em;font-weight:600;border:1px solid var(--line);background:#fff;color:#174ea6;border-radius:8px;padding:4px 10px;cursor:pointer;white-space:nowrap}
+  .notesw.open .notesbtn{background:#e8f0fe;border-color:#c6dafc}
+  .notesw.open .ncaret{display:inline-block;transform:rotate(180deg)}
+  .notes-txt{display:none;margin-top:6px;padding:8px 10px;background:#fffbea;border:1px solid #f6e3a1;border-radius:8px;white-space:pre-wrap;color:#3c3410}
+  .notesw.open .notes-txt{display:block}
+  #side.focusing .notesbtn{font-size:18px;padding:6px 12px}
+  #side.focusing .notes-txt{font-size:18px}
   #side.focusing .sbline{font-size:19px;padding:4px 10px}
   .warn{color:#b26a00;font-size:12px}
   .place-actions{display:flex;flex:none}
@@ -383,7 +391,7 @@
     "Street View": "Street View", "Aerial": "Aéreo", "Street View ↗": "Street View ↗", "Loading Street View…": "Cargando Street View…",
     "Open in Google Maps ↗": "Abrir en Google Maps ↗", "📄 Site map": "📄 Plano del sitio", "Satellite": "Satélite", "Satellite + labels": "Satélite + nombres",
     "▶ Start service": "▶ Iniciar servicio", "▶ Submit Work": "▶ Enviar trabajo", "🚗 Drive": "🚗 Ir", "1. Bin size": "1. Tamaño del contenedor", "2. Service": "2. Servicio", "3. Material": "3. Material", "4. Payment (COD)": "4. Pago (contra entrega)", "optional": "opcional",
-    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "📲 Text it now from the office number": "📲 Enviar mensaje ahora desde el número de la oficina", "1. Number of lifts": "1. Número de levantamientos", "2. Number of bags": "2. Número de bolsas", "3. Photos and comments": "3. Fotos y comentarios", "How many lifts?": "¿Cuántos levantamientos?", "How many bags?": "¿Cuántas bolsas?", "East-West Commercial": "East-West Comercial", "🚚 Assign routes": "🚚 Asignar rutas", "👷 Helpers": "👷 Ayudantes", "Salt Box Count:": "Cajas de sal:", "Notes:": "Notas:", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
+    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "📝 Notes": "📝 Notas", "📲 Text it now from the office number": "📲 Enviar mensaje ahora desde el número de la oficina", "1. Number of lifts": "1. Número de levantamientos", "2. Number of bags": "2. Número de bolsas", "3. Photos and comments": "3. Fotos y comentarios", "How many lifts?": "¿Cuántos levantamientos?", "How many bags?": "¿Cuántas bolsas?", "East-West Commercial": "East-West Comercial", "🚚 Assign routes": "🚚 Asignar rutas", "👷 Helpers": "👷 Ayudantes", "Salt Box Count:": "Cajas de sal:", "Notes:": "Notas:", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
     "Placement": "Colocación", "Pick-Up": "Recogida", "Exchange": "Cambio", "Dump & Return": "Vaciar y regresar", "Garbage/Junk": "Basura/Desechos", "Inert": "Inerte", "Other": "Otro", "Weight & Load": "Peso y carga", "Dirt": "Tierra", "Brick": "Ladrillo", "Concrete": "Concreto", "Bulk": "Voluminoso", "Mixed": "Mixto", "Waste": "Desechos", "Custom bin size": "Tamaño personalizado", "Mixed: is it Waste or Inert?": "Mixto: ¿desechos o inerte?", "Custom bin size (e.g. 30 yd)": "Tamaño personalizado (ej. 30 yd)",
     "What material?": "¿Qué material?", "Amount collected": "Monto cobrado", "Required before you can submit": "Obligatorio para enviar", "Comments for the office (optional)": "Comentarios para la oficina (opcional)", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
     "That passcode isn't right. Check it and try again.": "Ese código no es correcto. Revíselo e intente de nuevo.", "Too many wrong tries. Wait 10 minutes and try again.": "Demasiados intentos. Espere 10 minutos e intente de nuevo.",
@@ -554,7 +562,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 g</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 h</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -1008,10 +1016,25 @@ function scopeHtml(p, cls){
   let notes = ""; const ni = body.search(/\bNotes?:/i);
   if (ni >= 0){ notes = body.slice(ni).replace(/^Notes?:\s*/i, "").trim(); body = body.slice(0, ni).trim(); }
   const items = body.split(/\s*(?:;|\+|,(?![^()]*\)))\s*/).map(x => x.replace(/^[-•.\s]+|[.\s]+$/g, "")).filter(Boolean);
-  return `<div class="${cls || "note"} scope">${head ? `<div class="scope-head">${esc(head)}</div>` : ""}${items.length ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${notes ? `<div class="scope-notes"><b>Notes:</b> ${esc(notes)}</div>` : ""}</div>`;
+  return `<div class="${cls || "note"} scope">${head ? `<div class="scope-head">${esc(head)}</div>` : ""}${items.length ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>`;
 }
 // Salt boxes on the property (from the snow database, read-only)
-const sbHtml = p => p.sb == null || p.sb === "" ? "" : `<div class="sbline"><span class="saltico"></span>Salt Box Count: <b>${+p.sb || 0}</b></div>`;
+const sbLine = p => p.sb == null || p.sb === "" ? "" : `<div class="sbline"><span class="saltico"></span>Salt Box Count: <b>${+p.sb || 0}</b></div>`;
+// The "Notes:" part of the snow database's Tasks/Notes, kept behind a 📝 Notes button under the salt box count
+function notesOf(p){
+  const t = String(noteOf(p) || ""), i = t.search(/\bNotes?:/i);
+  return i < 0 ? "" : t.slice(i).replace(/^Notes?:\s*/i, "").trim();
+}
+const OPEN_NOTES = new Set();
+const notesBtn = p => { const n = notesOf(p); if (!n) return "";
+  return `<div class="notesw${OPEN_NOTES.has(p.id) ? " open" : ""}" data-nw="${esc(p.id)}"><button type="button" class="notesbtn" data-nbtn="${esc(p.id)}">📝 Notes <span class="ncaret">▾</span></button><div class="notes-txt">${esc(n)}</div></div>`; };
+const sbHtml = p => sbLine(p) + notesBtn(p);
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-nbtn]"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = b.dataset.nbtn, on = !OPEN_NOTES.has(id); on ? OPEN_NOTES.add(id) : OPEN_NOTES.delete(id);
+  document.querySelectorAll(`[data-nw="${CSS.escape(id)}"]`).forEach(w => w.classList.toggle("open", on));
+}, true);
 function placeCard(l,p,i,others){
   const editing = ui.editPlace === p.id, isDone = getDone(l).has(stopNum(p, i));
   return `<div class="place${ui.selPlace===p.id?" sel":""}${isDone?" done":""}" data-id="${p.id}" id="pl-${p.id}">
@@ -2440,7 +2463,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 h";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
