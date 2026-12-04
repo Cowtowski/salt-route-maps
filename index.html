@@ -290,7 +290,8 @@
   body.listcollapsed:not(.navmode) aside{display:none}
   body.listcollapsed:not(.navmode) main{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
   body.listcollapsed #mapGrip{display:none!important}
-  body.mapcollapsed #lineWrap{display:none!important}
+  body.mapcollapsed #lineWrap,body.mapcollapsed #pinWrap{display:none!important}
+  body.nopins #lineWrap{opacity:.45;pointer-events:none}
   .vseg{display:inline-flex;border:1px solid var(--line,#dadce0);border-radius:10px;overflow:hidden;background:#fff}
   .vseg button{border:0;background:transparent;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer;color:#3c4043;min-height:38px}
   .vseg button.on{background:#1a73e8;color:#fff}
@@ -391,7 +392,7 @@
     "Street View": "Street View", "Aerial": "Aéreo", "Street View ↗": "Street View ↗", "Loading Street View…": "Cargando Street View…",
     "Open in Google Maps ↗": "Abrir en Google Maps ↗", "📄 Site map": "📄 Plano del sitio", "Satellite": "Satélite", "Satellite + labels": "Satélite + nombres",
     "▶ Start service": "▶ Iniciar servicio", "▶ Submit Work": "▶ Enviar trabajo", "🚗 Drive": "🚗 Ir", "1. Bin size": "1. Tamaño del contenedor", "2. Service": "2. Servicio", "3. Material": "3. Material", "4. Payment (COD)": "4. Pago (contra entrega)", "optional": "opcional",
-    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "📝 Notes": "📝 Notas", "📲 Text it now from the office number": "📲 Enviar mensaje ahora desde el número de la oficina", "1. Number of lifts": "1. Número de levantamientos", "2. Number of bags": "2. Número de bolsas", "3. Photos and comments": "3. Fotos y comentarios", "How many lifts?": "¿Cuántos levantamientos?", "How many bags?": "¿Cuántas bolsas?", "East-West Commercial": "East-West Comercial", "🚚 Assign routes": "🚚 Asignar rutas", "👷 Helpers": "👷 Ayudantes", "Salt Box Count:": "Cajas de sal:", "Notes:": "Notas:", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
+    "5. Bin number": "5. Número de contenedor", "6. Photos and comments": "6. Fotos y comentarios", "📷 Add photo": "📷 Agregar foto", "📷 Add photos": "📷 Agregar fotos", "📷 Take a Picture": "📷 Tomar una foto", "🖼️ Upload From Gallery": "🖼️ Subir de la galería", "📝 Notes": "📝 Notas", "Map pins": "Pines del mapa", "📲 Text it now from the office number": "📲 Enviar mensaje ahora desde el número de la oficina", "1. Number of lifts": "1. Número de levantamientos", "2. Number of bags": "2. Número de bolsas", "3. Photos and comments": "3. Fotos y comentarios", "How many lifts?": "¿Cuántos levantamientos?", "How many bags?": "¿Cuántas bolsas?", "East-West Commercial": "East-West Comercial", "🚚 Assign routes": "🚚 Asignar rutas", "👷 Helpers": "👷 Ayudantes", "Salt Box Count:": "Cajas de sal:", "Notes:": "Notas:", "Cancel": "Cancelar", "At least 1 photo required": "Se requiere al menos 1 foto", "🔄 New version of the app — tap to update": "🔄 Nueva versión de la app — toca para actualizar", "Updating…": "Actualizando…", "6. Photos": "6. Fotos", "and comments": "y comentarios", "✓ Submit Work": "✓ Enviar trabajo",
     "Placement": "Colocación", "Pick-Up": "Recogida", "Exchange": "Cambio", "Dump & Return": "Vaciar y regresar", "Garbage/Junk": "Basura/Desechos", "Inert": "Inerte", "Other": "Otro", "Weight & Load": "Peso y carga", "Dirt": "Tierra", "Brick": "Ladrillo", "Concrete": "Concreto", "Bulk": "Voluminoso", "Mixed": "Mixto", "Waste": "Desechos", "Custom bin size": "Tamaño personalizado", "Mixed: is it Waste or Inert?": "Mixto: ¿desechos o inerte?", "Custom bin size (e.g. 30 yd)": "Tamaño personalizado (ej. 30 yd)",
     "What material?": "¿Qué material?", "Amount collected": "Monto cobrado", "Required before you can submit": "Obligatorio para enviar", "Comments for the office (optional)": "Comentarios para la oficina (opcional)", "Enter your passcode.": "Escriba su código de acceso.", "Your passcode": "Su código", "Sign In": "Iniciar sesión", "Signing in…": "Iniciando sesión…",
     "That passcode isn't right. Check it and try again.": "Ese código no es correcto. Revíselo e intente de nuevo.", "Too many wrong tries. Wait 10 minutes and try again.": "Demasiados intentos. Espere 10 minutos e intente de nuevo.",
@@ -530,6 +531,7 @@
     <span id="shiftWrap"></span>
     <button class="btn" id="refillBtn" title="Salt refills this shift"><span class="saltico"></span>Refills <b id="refillN">0</b></button>
     <div class="vseg" id="viewSeg" role="group" aria-label="Show the map or the list"><button type="button" data-vm="map">🗺️ Map</button><button type="button" data-vm="list">📋 List</button></div>
+    <label class="btn edit-only" id="pinWrap" title="Show the stop pins (hiding them hides the route lines too; drivers and helpers stay on the map)"><input type="checkbox" id="pinToggle" checked> <span class="hide-sm">Map pins</span></label>
     <label class="btn" id="lineWrap" title="Draw lines between stops in order"><input type="checkbox" id="lineToggle"> <span class="hide-sm">Route lines</span></label>
     <button class="btn edit-only" id="dashBtn" title="Open the dashboard">📊 <span class="hide-sm">Dashboard</span></button>
     <div class="menu" id="fileMenu">
@@ -562,7 +564,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 h</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 i</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -636,7 +638,7 @@ function lsSet(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e
 const ADMIN_SALT = "e415437f50c41d15", ADMIN_HASH = "fd2533b5c7753ef77d87e2cc6147a555fcae73ac07f460ec2c18d77497c3af3f";
 let ADMIN = window.__ACCESS ? window.__ACCESS.role === "admin" : lsGet("routemaps:admin") === ADMIN_HASH;
 async function sha256hex(t){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
-function applyRole(){ document.body.classList.toggle("viewonly", !ADMIN); document.body.classList.toggle("site", !!window.__FROM_SITE); const t = $("#mapTitle"); if (t) t.readOnly = !ADMIN; }
+function applyRole(){ document.body.classList.toggle("viewonly", !ADMIN); document.body.classList.toggle("site", !!window.__FROM_SITE); const t = $("#mapTitle"); if (t) t.readOnly = !ADMIN; try { applyPins(); } catch(e){} }
 
 // salt-box counts come only from the sync, so the admin's own copy always takes them from the published routes
 function withSb(m, emb){
@@ -2463,7 +2465,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 h";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2557,6 +2559,14 @@ setView(lsGet("routemaps:viewMode") || "list");
   ["mousedown","touchstart","click","dblclick"].forEach(t => g.addEventListener(t, e => e.stopPropagation()));
 })();
 $("#lineToggle").onchange = e => commit(() => { S.showLines = e.target.checked; }, {view: true});
+// Map pins (admin, this device only): off hides every stop pin and the route lines; crew locations and Drive mode stay
+function applyPins(){
+  const on = !ADMIN || lsGet("routemaps:pins") !== false;
+  $("#pinToggle").checked = on; document.body.classList.toggle("nopins", !on);
+  if (on){ if (!map.hasLayer(layer)) layer.addTo(map); } else if (map.hasLayer(layer)) map.removeLayer(layer);
+}
+$("#pinToggle").onchange = e => { lsSet("routemaps:pins", e.target.checked); applyPins(); };
+applyPins();
 document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)){ e.preventDefault(); undo(); }
   if (e.key === "Escape" && ui.pick) endPick();
