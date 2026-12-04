@@ -429,7 +429,7 @@
     "⏱ Service started": "⏱ Servicio iniciado", "Couldn't read that photo": "No se pudo leer esa foto", "Searching…": "Buscando…",
     "Search failed. Check your connection.": "La búsqueda falló. Revise su conexión.", "This route has no mapped stops": "Esta ruta no tiene paradas en el mapa",
     "Close": "Cerrar", "▶ Start shift": "▶ Iniciar turno", "■ End your shift?": "■ ¿Terminar su turno?", "End shift": "Terminar turno", "Keep working": "Seguir trabajando",
-    "Where you start and end your shift is saved to the office log.": "El lugar donde inicia y termina su turno se guarda en el registro de la oficina.", "Others": "Otros", "📤 Send sign-in to drivers (everyone or pick)": "📤 Enviar acceso a choferes (todos o elegir)", "📤 Send sign-in to others (everyone or pick)": "📤 Enviar acceso a otros (todos o elegir)", "💬 Send texts": "💬 Enviar mensajes", "Reset to standard": "Restablecer el estándar", "🎫 Others": "🎫 Otros", "＋ Add other": "＋ Agregar otro", "Skip": "Omitir", "Drivers & helpers: enter your PIN.": "Conductores y ayudantes: escriban su PIN.", "Your PIN": "Su PIN", "Can record work": "Puede registrar trabajo",
+    "Where you start and end your shift is saved to the office log.": "El lugar donde inicia y termina su turno se guarda en el registro de la oficina.", "Others": "Otros", "📤 Send sign-in to drivers (everyone or pick)": "📤 Enviar acceso a choferes (todos o elegir)", "📤 Send sign-in to others (everyone or pick)": "📤 Enviar acceso a otros (todos o elegir)", "💬 Send texts": "💬 Enviar mensajes", "Reset to standard": "Restablecer el estándar", "📇 Crew contacts": "📇 Contactos del equipo", "📊 Dashboard": "📊 Panel", "Crew contacts show up once the office assigns you routes.": "Los contactos aparecen cuando la oficina le asigna rutas.", "🎫 Others": "🎫 Otros", "＋ Add other": "＋ Agregar otro", "Skip": "Omitir", "Drivers & helpers: enter your PIN.": "Conductores y ayudantes: escriban su PIN.", "Your PIN": "Su PIN", "Can record work": "Puede registrar trabajo",
     "What can they do?": "¿Qué puede hacer?", "👀 View only": "👀 Solo ver", "✍️ View & record work": "✍️ Ver y registrar trabajo", "📤 Send sign-in": "📤 Enviar acceso", "Refills": "Recargas", "Salt refill": "Recarga de sal", "refills this shift": "recargas en este turno", "＋ Record a refill": "＋ Registrar una recarga", "− Undo last": "− Deshacer la última",
     "Each refill is saved to the office log with the time and your location.": "Cada recarga se guarda en el registro de la oficina con la hora y su ubicación.", "Salt refills this shift": "Recargas de sal en este turno", "4-digit PIN": "PIN de 4 dígitos", "Sign out (helper)": "Cerrar sesión (ayudante)", "👷 My helpers": "👷 Mis ayudantes", "＋ Add helper": "＋ Agregar ayudante",
     "Add & get PIN": "Agregar y obtener PIN", "Helper's phone number": "Teléfono del ayudante", "Name": "Nombre", "(optional)": "(opcional)", "Number not available. Try again.": "Número no disponible. Intente de nuevo.",
@@ -523,6 +523,7 @@
     <button class="btn" id="refillBtn" title="Salt refills this shift"><span class="saltico"></span>Refills <b id="refillN">0</b></button>
     <div class="vseg" id="viewSeg" role="group" aria-label="Show the map or the list"><button type="button" data-vm="map">🗺️ Map</button><button type="button" data-vm="list">📋 List</button></div>
     <label class="btn" id="lineWrap" title="Draw lines between stops in order"><input type="checkbox" id="lineToggle"> <span class="hide-sm">Route lines</span></label>
+    <button class="btn edit-only" id="dashBtn" title="Open the dashboard">📊 <span class="hide-sm">Dashboard</span></button>
     <div class="menu" id="fileMenu">
       <button class="btn" id="fileBtn">Menu ▾</button>
       <div class="menu-pop">
@@ -539,6 +540,7 @@
         <button data-act="admin-in" class="view-only">🔑 Use a different passcode</button>
         <hr>
         <button data-act="truck">🚚 Truck &amp; helpers</button>
+        <button data-act="contacts" class="crew-only" id="contactsAct" style="display:none">📇 Crew contacts</button>
         <button data-act="sms" class="edit-only">💬 Text crew (SMS)</button>
         <button data-act="sections" class="site-only">🏠 East-West sections</button>
         <button data-act="lang" id="langBtn">Español</button>
@@ -552,7 +554,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 a</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 b</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -2438,7 +2440,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2537,6 +2539,62 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape" && ui.pick) endPick();
 });
 { const tb = document.querySelector('[data-act="truck"]'); if (tb && IS_HELPER) tb.style.display = "none"; }
+{ const ca = $("#contactsAct"); if (ca && IS_DRIVER) ca.style.display = ""; }
+// 📇 Crew contacts: drivers with routes assigned can reach the other drivers and helpers
+async function openContacts(){
+  if (!IS_DRIVER || !ACCESS || !ACCESS.pin) return;
+  $("#dlgBody").innerHTML = `<h3>📇 Crew contacts</h3><p>Loading…</p><footer><button class="btn" id="ccClose">Close</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal(); $("#ccClose").onclick = () => d.close();
+  let j = null; try { j = await apiCall({action: "crew.directory", pin: ACCESS.pin}); } catch(e){}
+  if (!d.open) return;
+  const body = $("#dlgBody").querySelector("p");
+  if (!j || !j.ok){ body.textContent = j && j.error === "Unknown action" ? "Crew contacts need the updated Google script. Ask the office to publish the new version." : "Couldn't load the contacts. Check your signal and try again."; return; }
+  if (!j.assigned){ body.textContent = "Crew contacts show up once the office assigns you routes."; return; }
+  const ppl = j.people || [], fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
+  const fmt = n => n.length === 10 ? `(${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}` : n;
+  $("#dlgBody").innerHTML = `<h3>📇 Crew contacts</h3>
+    <input id="ccQ" type="search" placeholder="🔍 Search name or truck" style="${fld};margin-bottom:8px">
+    <div id="ccList" style="max-height:55vh;overflow:auto">${ppl.map(p => `<div data-q="${esc((p.name + " " + p.kind + " " + (p.with || "") + " " + (p.truck || "") + " " + p.phone).toLowerCase())}" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;gap:10px;align-items:center">
+      <div style="flex:1;min-width:0"><b>${esc(p.name)}</b><small style="display:block;color:#6b7385">${p.kind === "Helper" ? "👷 Helper" + (p.with ? " · rides with " + esc(p.with) : "") : "🚚 Driver" + (p.truck ? " · truck " + esc(p.truck) : "")} · ${esc(fmt(p.phone))}</small></div>
+      <a class="btn" href="tel:+1${esc(p.phone)}" style="min-height:40px">📞</a><a class="btn" href="sms:+1${esc(p.phone)}" style="min-height:40px">💬</a></div>`).join("") || `<p style="color:#6b7385">No phone numbers saved yet.</p>`}</div>
+    <footer><button class="btn" id="ccClose">Close</button></footer>`;
+  $("#ccClose").onclick = () => d.close();
+  $("#ccQ").oninput = () => { const q = $("#ccQ").value.trim().toLowerCase(); $("#ccList").querySelectorAll("[data-q]").forEach(x => x.style.display = !q || x.dataset.q.includes(q) ? "" : "none"); };
+}
+// 📊 Dashboard inside the app (admins): the dashboard page opens in a full-screen panel, no Google sign-in needed
+let DASH_URL = null;
+async function openDash(){
+  if (!ADMIN) return;
+  let pane = $("#dashPane");
+  if (!pane){
+    pane = document.createElement("div"); pane.id = "dashPane";
+    pane.style.cssText = "position:fixed;inset:0;z-index:3000;background:#fff;display:flex;flex-direction:column";
+    pane.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));background:#14306E;color:#fff">
+        <b style="flex:1;font-size:16px">📊 Dashboard</b>
+        <button class="btn" id="dashReload" style="min-height:38px">⟳ <span class="hide-sm">Refresh</span></button>
+        <button class="btn" id="dashClose" style="min-height:38px">✕ Close</button></div>
+      <div id="dashMsg" style="padding:24px;font-size:16px;color:#3c4352">Opening the dashboard…</div>
+      <iframe id="dashFrame" title="Dashboard" style="flex:1;border:0;width:100%;display:none" allow="clipboard-write"></iframe>`;
+    document.body.appendChild(pane);
+    $("#dashClose").onclick = () => { pane.style.display = "none"; };
+    $("#dashReload").onclick = () => { const f = $("#dashFrame"); if (f.src) f.src = f.src; };
+    $("#dashFrame").onload = () => { $("#dashMsg").style.display = "none"; $("#dashFrame").style.display = ""; };
+  }
+  pane.style.display = "flex";
+  if ($("#dashFrame").src) return;
+  if (!DASH_URL){
+    const j = await adminApi("dash.link");
+    if (!j || !j.ok){ $("#dashMsg").textContent = j && j.error === "Unknown action" ? "The dashboard needs the updated Google Sheet script. Publish the new version, then try again." : "Couldn't open the dashboard: " + apiErr(j); return; }
+    DASH_URL = j.url;
+  }
+  $("#dashFrame").src = DASH_URL;
+}
+$("#dashBtn").onclick = openDash;
+// the dashboard asks the app to load another of its pages (dates, SALT / Disposal) inside the panel
+window.addEventListener("message", e => {
+  const u = e.data && e.data.ewDashNav; if (!u || typeof u !== "string" || !/^https:\/\/script\.google\.com\//.test(u)) return;
+  const f = $("#dashFrame"); if (f && $("#dashPane") && $("#dashPane").style.display !== "none") f.src = u;
+});
 { const sw = $("#shiftWrap"); if (sw){ sw.innerHTML = shiftBtnHtml(); wireShift(); } }
 { const rb = $("#refillBtn"); if (rb){ rb.onclick = openRefills; $("#refillN").textContent = refillCount(); } }
 { const lb = $("#langBtn"); if (lb) lb.innerHTML = window.__LANG === "es" ? "English" : "Español " + window.__flagMX; }
@@ -2554,6 +2612,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "lang"){ window.__setLang(window.__LANG === "es" ? "en" : "es"); return; }
   if (a === "truck"){ askDriver(() => toast("Saved on this phone")); return; }
   if (a === "sms"){ openSms(); return; }
+  if (a === "contacts"){ openContacts(); return; }
   if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
   if (a === "sections"){ location.reload(); return; }
