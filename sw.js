@@ -1,18 +1,21 @@
-// Salt Route Maps: offline support.
-const V = "rm-v2", DATA = "rm-data-v1", TILES = "rm-tiles-v1", LIBS = "rm-libs-v1";
+// Salt Route Maps: offline support and fast start.
+// The app's own files (index.html, app.js, app.css, i18n.js, boot.js, icons) open instantly from the saved copy and refresh
+// in the background; the app checks for a new version itself and reloads when nothing is in progress.
+// Route data (runs.enc, keys.enc, meta.json) and anything asked for with "no-store"/"reload" always comes from the network first.
+const V = "rm-v2", DATA = "rm-data-v1", TILES = "rm-tiles-v1", LIBS = "rm-libs-v1", SHELL = "rm-shell-v2";
 const LIB_URLS = ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
-  "https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js",
-  "https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"];
+  "https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js", "https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"];
+const isShell = url => /\/(?:index\.html)?$|\/(?:app|i18n|boot)\.js$|\/app\.css$|\/icon-\d+\.png$|\/manifest\.webmanifest$/.test(url.pathname);
 self.addEventListener("install", e => {
   e.waitUntil((async () => {
-    const d = await caches.open(DATA); await d.addAll(["./", "manifest.webmanifest", "icon-192.png"]).catch(() => {});
+    const d = await caches.open(SHELL); await d.addAll(["./", "manifest.webmanifest", "icon-192.png"]).catch(() => {});
     const l = await caches.open(LIBS); await Promise.all(LIB_URLS.map(u => fetch(u, {mode: "cors"}).then(r => r.ok && l.put(u, r)).catch(() => {})));
     self.skipWaiting();
   })());
 });
 self.addEventListener("activate", e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (![DATA, TILES, LIBS].includes(k)) await caches.delete(k);
+    for (const k of await caches.keys()) if (![DATA, TILES, LIBS, SHELL].includes(k)) await caches.delete(k);
     await self.clients.claim();
   })());
 });
@@ -21,15 +24,26 @@ async function trimTiles(){
   const c = await caches.open(TILES), keys = await c.keys();
   if (keys.length > 6000) for (const k of keys.slice(0, keys.length - 5000)) await c.delete(k);
 }
+const pageKey = (req, url) => url.pathname.endsWith(".html") || url.pathname.endsWith("/") ? new Request(url.origin + url.pathname) : req;
+async function networkFirst(req, cacheName){
+  const c = await caches.open(cacheName), key = pageKey(req, new URL(req.url));
+  try { const r = await fetch(req, {cache: "no-cache"}); if (r.ok) c.put(key, r.clone()); return r; }
+  catch(err){ return (await c.match(req, {ignoreSearch: true})) || (req.mode === "navigate" && await c.match("./")) || Response.error(); }
+}
 self.addEventListener("fetch", e => {
   const req = e.request; if (req.method !== "GET") return;
   const url = new URL(req.url);
-  // App, routes and codes file: newest when online, saved copy when offline
   if (url.origin === location.origin){
+    // the update check and "refresh first" ask for no-store / reload: always the network (and save what comes back)
+    if (req.cache === "no-store" || req.cache === "reload" || !isShell(url)){ e.respondWith(networkFirst(req, isShell(url) ? SHELL : DATA)); return; }
+    // app files: the saved copy straight away, a fresh copy saved in the background
     e.respondWith((async () => {
-      const c = await caches.open(DATA);
-      try { const r = await fetch(req, {cache: "no-cache"}); if (r.ok) c.put(req, r.clone()); return r; }
-      catch(err){ return (await c.match(req, {ignoreSearch: true})) || (req.mode === "navigate" && await c.match("./")) || Response.error(); }
+      const c = await caches.open(SHELL);
+      const key = pageKey(req, url);
+      const hit = await c.match(key);
+      const fresh = fetch(req, {cache: "no-cache"}).then(r => { if (r.ok) c.put(key, r.clone()); return r; }).catch(() => null);
+      if (hit){ e.waitUntil(fresh); return hit; }
+      return (await fresh) || (req.mode === "navigate" && await c.match("./")) || Response.error();
     })());
     return;
   }
