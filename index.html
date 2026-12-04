@@ -554,7 +554,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 f</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 g</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -2440,7 +2440,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2562,7 +2562,7 @@ async function openContacts(){
   $("#ccQ").oninput = () => { const q = $("#ccQ").value.trim().toLowerCase(); $("#ccList").querySelectorAll("[data-q]").forEach(x => x.style.display = !q || x.dataset.q.includes(q) ? "" : "none"); };
 }
 // 📊 Dashboard inside the app (admins): the dashboard page opens in a full-screen panel, no Google sign-in needed
-let DASH_URL = null;
+let DASH_URL = ADMIN ? (lsGet("routemaps:dashurl") || null) : null;   // remembered on admin phones, so the passcode isn't needed again
 async function openDash(){
   if (!ADMIN) return;
   let pane = $("#dashPane");
@@ -2590,7 +2590,7 @@ async function openDash(){
   if (!DASH_URL){
     const j = await adminApi("dash.link");
     if (!j || !j.ok){ $("#dashMsg").textContent = j && j.error === "Unknown action" ? "The dashboard needs the updated Google Sheet script. Publish the new version, then try again." : "Couldn't open the dashboard: " + apiErr(j); return; }
-    DASH_URL = j.url;
+    DASH_URL = j.url; lsSet("routemaps:dashurl", DASH_URL);
   }
   loadDash(DASH_URL);
 }
@@ -2633,6 +2633,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
   if (a === "sections"){ location.reload(); return; }
+  if (a === "admin-out"){ try { localStorage.removeItem("routemaps:dashurl"); } catch(e){} DASH_URL = null; DASH_CUR = null; }
   if (a === "admin-out" && window.__FROM_SITE) return signOutSite(false);
   if (a === "admin-out"){ ADMIN = false; try { localStorage.removeItem("routemaps:admin"); } catch(e){} undoStack = []; applyRole(); render(); toast("Signed out. View only."); }
   if (a === "publish") publishSite();
