@@ -319,7 +319,9 @@
   .navmode .leaflet-control-zoom{margin-top:110px}
   .navmode .leaflet-control-layers{margin-top:110px}
   .me{width:26px;height:26px;border-radius:50%;background:#1a73e844;display:grid;place-items:center}
-  .me-dot{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 6px #0006}
+  .me-dot{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 6px #0006;position:relative;z-index:1}
+  .me{position:relative}
+  .me-head{display:none;position:absolute;left:50%;top:50%;width:0;height:0;margin:-24px 0 0 -8px;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:14px solid #1a73e8;transform-origin:8px 24px;opacity:.85}
   .donechip{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:999px;background:#e6f4ea;color:#137333;font-size:13px;font-weight:700}
   .place.done{opacity:.6}
   @media print{
@@ -550,7 +552,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-03 z5</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 a</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -2401,13 +2403,19 @@ async function loadProgress(){
 
 // ---------- Routing (two servers, then Google Maps) ----------
 const ROUTERS = ["https://router.project-osrm.org", "https://routing.openstreetmap.de/routed-car"];
-async function osrm(path, ms = 9000){
-  for (const base of ROUTERS){
-    try { const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
-      const r = await fetch(base + path, {signal: c.signal}); clearTimeout(t);
-      const j = await r.json(); if (j.code === "Ok" && j.routes && j.routes.length) return j; } catch(e){}
-  }
-  throw new Error("No route");
+// Ask the main server; if it hasn't answered in 1.5 s, ask the backup too. First good answer wins, the other is cancelled.
+async function osrm(path, ms = 7000){
+  const ctrls = [];
+  const one = (base, delay) => new Promise((res, rej) => setTimeout(async () => {
+    if (ctrls.done) return rej(new Error("done"));
+    const c = new AbortController(); ctrls.push(c); const t = setTimeout(() => c.abort(), ms);
+    try { const r = await fetch(base + path, {signal: c.signal}); const j = await r.json(); clearTimeout(t);
+      if (j.code === "Ok" && j.routes && j.routes.length) res(j); else rej(new Error(j.code || "No route")); }
+    catch(e){ clearTimeout(t); rej(e); }
+  }, delay));
+  try { const j = await Promise.any(ROUTERS.map((b, i) => one(b, i * 1500))); return j; }
+  catch(e){ throw new Error("No route"); }
+  finally { ctrls.done = true; ctrls.forEach(c => { try { c.abort(); } catch(e){} }); }
 }
 // Whole-run drive time, stops in order (cached per route shape)
 const RUNT = lsGet("routemaps:runt") || {};
@@ -2430,7 +2438,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-03 z5";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3281,7 +3289,7 @@ function nextUndone(from){ const st = navStops(NAV.list), done = getDone(NAV.lis
 async function startNav(l){
   if (!navigator.geolocation){ toast("This browser can't use GPS"); return; }
   NAV.runt = null; runTime(l).then(r => { NAV.runt = r; }).catch(() => {});
-  NAV.list = l; NAV.on = true; NAV.route = null; NAV.follow = true; NAV.spoken = {}; NAV.arrivedAt = null;
+  NAV.list = l; NAV.on = true; NAV.route = null; NAV.follow = true; NAV.spoken = {}; NAV.arrivedAt = null; NAV.topHtml = NAV.botKey = null; NAV.cache = {}; NAV.off = 0; NAV.shown = null;
   // a property the user just tapped (pin or list) is where Drive starts; otherwise the next stop not done
   const picked = ui.selPlace ? navStops(l).findIndex(st => st.target && st.places.some(p => p.id === ui.selPlace)) : -1;
   let i = picked >= 0 ? picked : nextUndone(0);
@@ -3303,23 +3311,51 @@ function stopNav(){
   try { NAV.lock && NAV.lock.release(); } catch(e){} NAV.lock = null;
   try { speechSynthesis.cancel(); } catch(e){}
   NAV.layer.clearLayers(); map.removeLayer(NAV.layer); NAV.me = null;
-  document.body.classList.remove("navmode"); $("#navTop").innerHTML = ""; $("#navBot").innerHTML = "";
+  document.body.classList.remove("navmode"); $("#navTop").innerHTML = ""; $("#navBot").innerHTML = ""; NAV.topHtml = NAV.botKey = null; NAV.cache = {}; NAV.off = 0;
   render({noFit: true}); setTimeout(() => map.invalidateSize(), 60);
+}
+function buildRoute(j){
+  const rt = j.routes[0]; const coords = rt.geometry.coordinates.map(c => [c[1], c[0]]);
+  const cum = [0]; for (let i = 1; i < coords.length; i++) cum.push(cum[i-1] + hav(coords[i-1], coords[i]));
+  const steps = rt.legs[0].steps; const sc = []; let acc = 0; steps.forEach(st => { sc.push(acc); acc += st.distance; });
+  const scale = acc ? cum[cum.length-1] / acc : 1; // align step distances with geometry length
+  return {coords, cum, steps, stepStart: sc.map(x => x * scale), duration: rt.duration, distance: cum[cum.length-1]};
+}
+const routePath = (a, b) => `/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=true`;
+// Routes already worked out, by stop number, with where they start. Reused when the driver is still near that start point.
+NAV.cache = {};
+function cachedRoute(s){
+  const c = NAV.cache[s.num]; if (!c || !NAV.pos) return null;
+  if (c.to.lat !== s.target.lat || c.to.lng !== s.target.lng || Date.now() - c.t > 30 * 60000) return null;
+  if (hav([NAV.pos.lat, NAV.pos.lng], [c.from.lat, c.from.lng]) > 150) return null;
+  const r = {...c.route}; return r;
+}
+// While the driver is heading to / working at this stop, quietly work out the route from this stop to the next one
+function prefetchNext(){
+  if (!NAV.on || !NAV.list) return;
+  const st = navStops(NAV.list), s = curStop(); if (!s || !s.target) return;
+  let n = nextUndone(NAV.idx + 1); if (n < 0) n = nextUndone(0); if (n < 0 || n === NAV.idx) return;
+  const nx = st[n]; if (!nx || !nx.target) return;
+  const c = NAV.cache[nx.num], from = {lat: s.target.lat, lng: s.target.lng};
+  if (c && hav([c.from.lat, c.from.lng], [from.lat, from.lng]) < 60 && Date.now() - c.t < 30 * 60000) return;
+  if (NAV.prefetching === nx.num) return; NAV.prefetching = nx.num;
+  osrm(routePath(from, nx.target), 12000).then(j => { NAV.cache[nx.num] = {from, to: {lat: nx.target.lat, lng: nx.target.lng}, route: buildRoute(j), t: Date.now()}; })
+    .catch(() => {}).finally(() => { if (NAV.prefetching === nx.num) NAV.prefetching = null; });
 }
 async function fetchRoute(){
   const s = curStop(); if (!s || !NAV.pos || NAV.fetching) return;
+  const hit = cachedRoute(s);
+  if (hit){ NAV.route = hit; NAV.spoken = {}; NAV.off = 0; NAV.lastFetch = Date.now(); drawNav(); update(); prefetchNext(); return; }
   NAV.fetching = true; NAV.lastFetch = Date.now();
-  const a = NAV.pos, b = s.target;
+  const a = {lat: NAV.pos.lat, lng: NAV.pos.lng}, b = s.target, idx = NAV.idx;
   try {
-    const j = await osrm(`/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=true`);
-    const rt = j.routes[0]; const coords = rt.geometry.coordinates.map(c => [c[1], c[0]]);
-    const cum = [0]; for (let i = 1; i < coords.length; i++) cum.push(cum[i-1] + hav(coords[i-1], coords[i]));
-    const steps = rt.legs[0].steps; const sc = []; let acc = 0; steps.forEach(st => { sc.push(acc); acc += st.distance; });
-    const scale = acc ? cum[cum.length-1] / acc : 1; // align step distances with geometry length
-    NAV.route = {coords, cum, steps, stepStart: sc.map(x => x * scale), duration: rt.duration, distance: cum[cum.length-1]};
-    NAV.spoken = {};
-  } catch(e){ NAV.route = {error: true}; }
-  NAV.fetching = false; drawNav(); update();
+    const j = await osrm(routePath(a, b));
+    const r = buildRoute(j);
+    NAV.cache[s.num] = {from: a, to: {lat: b.lat, lng: b.lng}, route: r, t: Date.now()};
+    if (NAV.idx === idx){ NAV.route = r; NAV.spoken = {}; NAV.off = 0; }
+  } catch(e){ if (NAV.idx === idx) NAV.route = {error: true}; }
+  NAV.fetching = false; drawNav(); update(); prefetchNext();
+  if (NAV.idx !== idx && !NAV.route) fetchRoute();   // the driver skipped ahead while this was loading
 }
 // ---------- Geofence: records arriving at and leaving each stop on the run being driven ----------
 const GEO_IN = 50, GEO_OUT = 120, GEO_MAXACC = 75, GEO_COOLDOWN = 3 * 60000;
@@ -3352,11 +3388,29 @@ function onPos(p){
   try { geofence(); } catch(e){}
   const ll = [NAV.pos.lat, NAV.pos.lng];
   if (!NAV.me){
-    NAV.me = L.marker(ll, {icon: L.divIcon({className: "", iconSize: [26,26], iconAnchor: [13,13], html: '<div class="me"><div class="me-dot"></div></div>'}), zIndexOffset: 5000, interactive: false}).addTo(NAV.layer);
+    NAV.me = L.marker(ll, {icon: L.divIcon({className: "", iconSize: [26,26], iconAnchor: [13,13], html: '<div class="me"><div class="me-head"></div><div class="me-dot"></div></div>'}), zIndexOffset: 5000, interactive: false}).addTo(NAV.layer);
     NAV.acc = L.circle(ll, {radius: NAV.pos.acc || 20, color: "#1a73e8", weight: 1, opacity: .4, fillOpacity: .08, interactive: false}).addTo(NAV.layer);
-  } else { NAV.me.setLatLng(ll); NAV.acc.setLatLng(ll).setRadius(NAV.pos.acc || 20); }
-  if (NAV.follow) map.setView(ll, Math.max(map.getZoom(), 17), {animate: true});
+    NAV.shown = ll; if (NAV.follow) map.setView(ll, Math.max(map.getZoom(), 17), {animate: false});
+  } else glideMe(ll);
+  // which way the car is pointing (only when moving, GPS heading is noise when parked)
+  const hd = NAV.me.getElement && NAV.me.getElement() && NAV.me.getElement().querySelector(".me-head");
+  if (hd){ const moving = c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.5; hd.style.display = moving ? "block" : "none"; if (moving) hd.style.transform = `rotate(${c.heading}deg)`; }
   if (!NAV.route || NAV.route.error && Date.now() - NAV.lastFetch > 15000) fetchRoute(); else update();
+}
+// Slide the blue dot from where it was to the new reading instead of jumping; the map follows gently
+function glideMe(to){
+  const from = NAV.shown || to, d = hav(from, to); NAV.shown = to;
+  NAV.acc.setLatLng(to).setRadius(NAV.pos.acc || 20);
+  cancelAnimationFrame(NAV.anim);
+  if (d < 1.5 || d > 300){ NAV.me.setLatLng(to); }       // tiny wobble or a big jump: just place it
+  else { const t0 = performance.now(), dur = 900;
+    const step = now => { const k = Math.min(1, (now - t0) / dur);
+      NAV.me.setLatLng([from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k]); if (k < 1) NAV.anim = requestAnimationFrame(step); };
+    NAV.anim = requestAnimationFrame(step); }
+  if (NAV.follow && d >= 1.5){
+    if (map.getZoom() < 16) map.setView(to, 17, {animate: false});
+    else map.panTo(to, {animate: true, duration: .9, easeLinearity: 1, noMoveStart: true});
+  }
 }
 function progress(){
   const rt = NAV.route, p = [NAV.pos.lat, NAV.pos.lng]; let best = {d: Infinity, along: 0};
@@ -3374,21 +3428,32 @@ function update(){
   if (!rt){ navUI("Getting directions…"); return; }
   if (rt.error){ navUI(`Directions unavailable right now. Stop ${s.num} is ${fmtDist(toStop)} away in a straight line.`, false, true); return; }
   const pr = progress();
-  if (pr.d > 60 && (NAV.pos.acc || 0) < 60 && Date.now() - NAV.lastFetch > 8000){ say("Rerouting"); fetchRoute(); return; }
+  // Reroute only when clearly off the route: well beyond the GPS error, on 3 readings in a row over 6+ seconds, while moving
+  const acc = NAV.pos.acc || 30, offBy = Math.max(80, acc * 2);
+  if (pr.d > offBy && acc < 50 && (NAV.pos.speed == null || NAV.pos.speed > 1)){
+    NAV.off = (NAV.off || 0) + 1; if (NAV.off === 1) NAV.offT = Date.now();
+    if (NAV.off >= 3 && Date.now() - NAV.offT > 6000 && Date.now() - NAV.lastFetch > 15000){ NAV.off = 0; say("Rerouting"); NAV.cache[s.num] = null; fetchRoute(); return; }
+  } else if (pr.d < offBy * .6) NAV.off = 0;
   let k = 0; for (let i = 0; i < rt.steps.length; i++) if (rt.stepStart[i] <= pr.along + 5) k = i;
   const next = rt.steps[k+1] || rt.steps[k], toMan = (rt.stepStart[k+1] != null ? rt.stepStart[k+1] : rt.distance) - pr.along;
   const remain = Math.max(0, rt.distance - pr.along), eta = rt.duration * (remain / (rt.distance || 1));
   const text = instr(next), mod = (next.maneuver || {}).modifier, arrow = next.maneuver && next.maneuver.type === "arrive" ? "🏁" : (ARROWS[mod] || "⬆");
   for (const th of [500, 150, 30]){ const key = (k+1) + ":" + th;
     if (toMan <= th && toMan > (th === 30 ? -20 : th * .4) && !NAV.spoken[key]){ NAV.spoken[key] = 1; say(th === 30 ? text : `In ${fmtDist(toMan)}, ${text}`); break; } }
-  $("#navTop").innerHTML = `<div class="nav-arrow">${arrow}</div><div class="nav-text"><div class="nav-dist">${fmtDist(toMan)}</div><div class="nav-instr">${esc(text)}</div></div>`;
+  setTop(`<div class="nav-arrow">${arrow}</div><div class="nav-text"><div class="nav-dist">${fmtDist(toMan)}</div><div class="nav-instr">${esc(text)}</div></div>`);
   const rl = runLeft(eta);
   navBottom(s, `${fmtDist(remain)} · ${fmtTime(eta)}${rl != null ? " · run left ≈ " + fmtTime(rl) : ""}`);
 }
+// The top banner and bottom card are only rebuilt when something in them really changes, so buttons don't flicker or miss taps
+function setTop(html){ if (NAV.topHtml !== html){ NAV.topHtml = html; $("#navTop").innerHTML = html; } }
 function navBottom(s, meta, extra=""){
   const st = navStops(NAV.list), doneN = getDone(NAV.list).size;
+  const sv = NAV.sv && NAV.sv.get(s.num);
+  const key = [NAV.idx, s.num, !!NAV.arrivedAt, doneN, NAV.follow, NAV.voice, extra, !!sv, timerGet(NAV.list, s.num) ? 1 : 0].join("|");
+  if (NAV.botKey === key && $("#nvMeta")){ const m = meta ? meta + " · " : ""; if ($("#nvMeta").textContent !== m) $("#nvMeta").textContent = m; return; }
+  NAV.botKey = key;
   $("#navBot").innerHTML = `<div class="nav-stop"><span class="num" style="background:${NAV.list.color}">${s.num}</span>
-      <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small>${meta ? esc(meta) + " · " : ""}Stop ${NAV.idx+1} of ${st.length} · ${doneN} done</small>
+      <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small><span id="nvMeta">${meta ? esc(meta) + " · " : ""}</span>Stop ${NAV.idx+1} of ${st.length} · ${doneN} done</small>
       ${(() => { if (!getDone(NAV.list).has(s.num)) return ""; const v = getDoneT(NAV.list)[s.num] || (NAV.sv && NAV.sv.get(s.num)) || {};
         return `<div style="background:#fef7e0;border:1px solid #f9e29c;color:#7a4f01;border-radius:8px;padding:6px 10px;margin-top:6px;font-weight:600">⚠ Already serviced on this run${v.t ? " at " + fmtT(v.t) : ""}${v.by ? " · " + esc(v.by) : ""}</div>`; })()}
       ${scopeHtml(s.places[0], "nav-note")}${sbHtml(s.places[0])}</div></div>
@@ -3423,9 +3488,11 @@ function wireDone(s){
   const np = $("#nvPhoto"); if (np) np.onclick = () => takePhoto(NAV.list, s.target, s.num);
 }
 function navArrived(s){
-  $("#navTop").innerHTML = `<div class="nav-arrow">🏁</div><div class="nav-text"><div class="nav-dist">Arrived</div><div class="nav-instr">Stop ${s.num} · ${esc(s.target.name)}</div></div>`;
+  setTop(`<div class="nav-arrow">🏁</div><div class="nav-text"><div class="nav-dist">Arrived</div><div class="nav-instr">Stop ${s.num} · ${esc(s.target.name)}</div></div>`);
+  const k0 = NAV.botKey;
   navBottom(s, "You're here", (smChip(s.places[0]) ? `<div style="margin:8px 0 0">${smChip(s.places[0])}</div>` : "") + workRows(s));
-  wireDone(s);
+  if (NAV.botKey !== k0) wireDone(s);
+  prefetchNext();
 }
 function goStop(d){
   const st = navStops(NAV.list); let i = NAV.idx;
@@ -3435,7 +3502,7 @@ function goStop(d){
 }
 function navUI(msg, err, gbtn){
   const s = curStop();
-  $("#navTop").innerHTML = `<div class="nav-arrow">${err ? "⚠" : "🧭"}</div><div class="nav-text"><div class="nav-instr">${esc(msg)}</div></div>`;
+  setTop(`<div class="nav-arrow">${err ? "⚠" : "🧭"}</div><div class="nav-text"><div class="nav-instr">${esc(msg)}</div></div>`);
   if (s && s.target){
     navBottom(s, "", gbtn ? `<button class="btn primary" id="nvGo" style="width:100%;margin:8px 0">🗺️ Navigate to this stop in Google Maps</button>` : "");
     const g = $("#nvGo"); if (g) g.onclick = () => window.open(`https://www.google.com/maps/dir/?api=1&destination=${s.target.lat},${s.target.lng}&travelmode=driving&dir_action=navigate`, "_blank", "noopener");
