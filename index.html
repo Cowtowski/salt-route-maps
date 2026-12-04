@@ -554,7 +554,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 b</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 c</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -2440,7 +2440,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2577,23 +2577,34 @@ async function openDash(){
       <iframe id="dashFrame" title="Dashboard" style="flex:1;border:0;width:100%;display:none" allow="clipboard-write"></iframe>`;
     document.body.appendChild(pane);
     $("#dashClose").onclick = () => { pane.style.display = "none"; };
-    $("#dashReload").onclick = () => { const f = $("#dashFrame"); if (f.src) f.src = f.src; };
-    $("#dashFrame").onload = () => { $("#dashMsg").style.display = "none"; $("#dashFrame").style.display = ""; };
+    $("#dashReload").onclick = () => loadDash(DASH_CUR || DASH_URL);
   }
   pane.style.display = "flex";
-  if ($("#dashFrame").src) return;
+  if (DASH_CUR) return;
   if (!DASH_URL){
     const j = await adminApi("dash.link");
     if (!j || !j.ok){ $("#dashMsg").textContent = j && j.error === "Unknown action" ? "The dashboard needs the updated Google Sheet script. Publish the new version, then try again." : "Couldn't open the dashboard: " + apiErr(j); return; }
     DASH_URL = j.url;
   }
-  $("#dashFrame").src = DASH_URL;
+  loadDash(DASH_URL);
+}
+// The page is fetched as text (no Google cookies, so no "unable to open the file" from being signed into several Google accounts)
+let DASH_CUR = null, DASH_SEQ = 0;
+async function loadDash(url){
+  if (!url) return; const seq = ++DASH_SEQ, msg = $("#dashMsg"), f = $("#dashFrame");
+  msg.textContent = "Loading the dashboard…"; msg.style.display = "";
+  try {
+    const r = await fetch(url + (url.includes("?") ? "&" : "?") + "raw=1", {credentials: "omit"}); const j = await r.json();
+    if (seq !== DASH_SEQ) return;
+    if (!j || !j.ok || !j.html) throw new Error("no page");
+    DASH_CUR = url; f.srcdoc = j.html; f.style.display = ""; msg.style.display = "none";
+  } catch(e){ if (seq === DASH_SEQ){ msg.textContent = "Couldn't load the dashboard. Check the connection and tap ⟳ Refresh."; } }
 }
 $("#dashBtn").onclick = openDash;
 // the dashboard asks the app to load another of its pages (dates, SALT / Disposal) inside the panel
 window.addEventListener("message", e => {
   const u = e.data && e.data.ewDashNav; if (!u || typeof u !== "string" || !/^https:\/\/script\.google\.com\//.test(u)) return;
-  const f = $("#dashFrame"); if (f && $("#dashPane") && $("#dashPane").style.display !== "none") f.src = u;
+  if ($("#dashPane") && $("#dashPane").style.display !== "none") loadDash(u);
 });
 { const sw = $("#shiftWrap"); if (sw){ sw.innerHTML = shiftBtnHtml(); wireShift(); } }
 { const rb = $("#refillBtn"); if (rb){ rb.onclick = openRefills; $("#refillN").textContent = refillCount(); } }
