@@ -171,6 +171,7 @@
   .donebtn.playsub i{font-style:normal;font-size:17px}
   body.helperlook .pa-timer, body.helperlook .pa-photo, body.helperlook .pa-done, body.helperlook #nvTimer, body.helperlook #nvPhoto,
   body.helperlook .donebtn, body.helperlook .photobtn, body.helperlook #refillBtn{display:none!important}
+  body:not(.viewonly) #refillBtn{display:none!important}   /* admins don't log salt refills */
   .donebtn.run{background:#d93025;border-color:#d93025;color:#fff;font-variant-numeric:tabular-nums}
   .actcol{display:flex;flex-direction:column;gap:6px;align-items:stretch}
   .drivebtn{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;border:1.5px solid #1a73e8;background:#1a73e8;color:#fff!important;border-radius:10px;min-width:44px;min-height:40px;padding:3px 4px;font:700 11px system-ui,sans-serif;text-decoration:none!important;cursor:pointer;white-space:nowrap}
