@@ -336,8 +336,10 @@ function applyLayout(){
   setTimeout(() => map.invalidateSize(), 50);
 }
 // Bigger buttons / high contrast: easier with gloves on and in the dark (saved on this phone)
+// both are on unless someone turns them off on this phone
+function uiPref(k){ const v = lsGet("routemaps:ui-" + k); return v === null || v === undefined ? true : !!v; }
 function applyUiPrefs(){
-  const big = !!lsGet("routemaps:ui-big"), hc = !!lsGet("routemaps:ui-hc");
+  const big = uiPref("big"), hc = uiPref("hc");
   document.body.classList.toggle("bigui", big); document.body.classList.toggle("hicon", hc);
   document.querySelectorAll("[data-uichk]").forEach(c => c.textContent = (c.dataset.uichk === "big" ? big : hc) ? "✓" : "");
   setTimeout(() => { try { map.invalidateSize(); } catch(e){} }, 50);
@@ -1888,7 +1890,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2094,7 +2096,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "lang"){ window.__setLang(window.__LANG === "es" ? "en" : "es"); return; }
   if (a === "truck"){ askDriver(() => toast("Saved on this phone")); return; }
   if (a === "sms"){ openSms(); return; }
-  if (a === "ui-big" || a === "ui-hc"){ const k = a === "ui-big" ? "big" : "hc"; lsSet("routemaps:ui-" + k, !lsGet("routemaps:ui-" + k)); applyUiPrefs(); return; }
+  if (a === "ui-big" || a === "ui-hc"){ const k = a === "ui-big" ? "big" : "hc"; lsSet("routemaps:ui-" + k, !uiPref(k)); applyUiPrefs(); return; }
   if (a === "contacts"){ openContacts(); return; }
   if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
