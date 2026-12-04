@@ -1452,6 +1452,8 @@ function gpsNow(){
   });
 }
 async function logEvent(event, l, p, num, photo, extra = {}){
+  if (event === "done" && !extra.start && l){ const ar = arrivalFor(l, num);
+    if (ar){ const t1 = extra.t || Date.now(); extra = {...extra, start: ar.t, stop: t1, service: svcDur(t1 - ar.t), startPos: {lat: ar.lat, lng: ar.lng}}; arrivalClear(l, num); } }
   if (!logUrl()) return;
   if (VIEW_ONLY && event !== "signout" && event !== "shiftend" && event !== "shiftstart" && event !== "signin") return;
   if (!CREW_PW){ if (!warnedCrew){ warnedCrew = true; toast("Saved on this phone. Sign in as crew to send it to the office log.", 3500); } return; }
@@ -1515,7 +1517,22 @@ function scopeItems(places){
 // ---------- Service timer: Start / Stop per property (each Start→Stop is one service run in the log) ----------
 const TIMERS = "routemaps:timers", tKey = (l, num) => l.id + "|" + num;
 // Disposal has no per-stop service timer: ▶ Submit Work opens the checklist straight away (the shift timer stays)
-const noSvcTimer = () => isDispLike();
+const noSvcTimer = () => true;   // no on-screen service timer: time on site comes from the phone's GPS (see arrivals below)
+// ---------- Arrivals: when the phone first comes within 60 m of a stop, remember the time; Submit Work uses it as "Service start" ----------
+const ARR_KEY = "routemaps:arrive", ARR_IN = 60, ARR_OUT = 150;
+function noteNear(pos){
+  if (!pos || !(pos.acc < 100) || !S || !S.lists) return;
+  const here = [pos.lat, pos.lng], now = Date.now(), A = lsGet(ARR_KEY) || {};
+  let changed = false;
+  S.lists.forEach(l => (l.places || []).forEach((p, i) => { if (!hasLoc(p)) return;
+    const k = tKey(l, stopNum(p, i)), d = hav(here, [p.lat, p.lng]), a = A[k];
+    if (d <= ARR_IN){ if (!a || now - a.last > 30 * 60000){ A[k] = {t: now, last: now, lat: +pos.lat.toFixed(6), lng: +pos.lng.toFixed(6)}; changed = true; } else if (now - a.last > 60000){ a.last = now; changed = true; } }
+    else if (a && d > ARR_OUT && now - a.last > 3 * 60000){ delete A[k]; changed = true; } }));
+  Object.keys(A).forEach(k => { if (now - A[k].last > 6 * 3600000){ delete A[k]; changed = true; } });
+  if (changed) lsSet(ARR_KEY, A);
+}
+function arrivalFor(l, num){ const a = (lsGet(ARR_KEY) || {})[tKey(l, num)]; return a && Date.now() - a.t < 4 * 3600000 ? a : null; }
+function arrivalClear(l, num){ const A = lsGet(ARR_KEY) || {}; delete A[tKey(l, num)]; lsSet(ARR_KEY, A); }
 const timerGet = (l, num) => noSvcTimer() ? 0 : ((lsGet(TIMERS) || {})[tKey(l, num)] || 0);
 function timerStart(l, num){ if (noSvcTimer()) return; const t = lsGet(TIMERS) || {}, k = tKey(l, num); t[k] = Date.now(); lsSet(TIMERS, t);
   gpsNow().then(g => { if (!g) return; const tp = lsGet("routemaps:timerPos") || {}; tp[k] = {lat: +g.lat.toFixed(6), lng: +g.lng.toFixed(6)}; lsSet("routemaps:timerPos", tp); });   // "Service start: map"
@@ -1882,7 +1899,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 o";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2566,6 +2583,7 @@ function liveWatch(){
     const f = {lat: q.coords.latitude, lng: q.coords.longitude, acc: q.coords.accuracy || 9999, t: Date.now()}, old = LIVEME.pos;
     // keep a sharp fix over a rough one, unless the sharp one is getting old
     if (!old || f.acc <= old.acc * 1.5 || Date.now() - old.t > 45000) LIVEME.pos = f;
+    try { noteNear(f); } catch(e){}
     if (f.acc > 500 && !LIVEME.warned && Date.now() - LIVEME.since > 60000){ LIVEME.warned = true;
       toast(`📍 Your phone is only giving a rough location (±${Math.round(f.acc / 100) / 10} km). Turn on Precise Location for your browser in the phone's Settings.`, 9000); }
   }, () => {}, {enableHighAccuracy: true, maximumAge: 5000, timeout: 30000});
@@ -2956,6 +2974,7 @@ function geofenceEnd(){
 }
 function onPos(p){
   const c = p.coords; NAV.pos = {lat: c.latitude, lng: c.longitude, acc: c.accuracy, heading: c.heading, speed: c.speed}; NAV.posT = Date.now();
+  try { noteNear(NAV.pos); } catch(e){}
   try { geofence(); } catch(e){}
   const ll = [NAV.pos.lat, NAV.pos.lng];
   if (!NAV.me){
