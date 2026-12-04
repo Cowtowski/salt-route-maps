@@ -554,7 +554,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 c</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 d</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -2440,7 +2440,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2571,8 +2571,8 @@ async function openDash(){
     pane.style.cssText = "position:fixed;inset:0;z-index:3000;background:#fff;display:flex;flex-direction:column";
     pane.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));background:#14306E;color:#fff">
         <b style="flex:1;font-size:16px">📊 Dashboard</b>
-        <button class="btn" id="dashReload" style="min-height:38px">⟳ <span class="hide-sm">Refresh</span></button>
-        <button class="btn" id="dashClose" style="min-height:38px">✕ Close</button></div>
+        <button class="btn" id="dashReload" style="min-height:38px;background:#fff;color:#14306E;border-color:#fff">⟳ <span class="hide-sm">Refresh</span></button>
+        <button class="btn" id="dashClose" style="min-height:38px;background:#fff;color:#14306E;border-color:#fff">✕ Close</button></div>
       <div id="dashMsg" style="padding:24px;font-size:16px;color:#3c4352">Opening the dashboard…</div>
       <iframe id="dashFrame" title="Dashboard" style="flex:1;border:0;width:100%;display:none" allow="clipboard-write"></iframe>`;
     document.body.appendChild(pane);
