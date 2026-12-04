@@ -1890,7 +1890,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 m";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2044,6 +2044,7 @@ async function openDash(){
     $("#dashClose").onclick = () => { pane.style.display = "none"; };
     // put a Close button right next to the dashboard's own Refresh button (the floating one is only a fallback)
     $("#dashFrame").addEventListener("load", () => {
+      try { const d = $("#dashFrame").contentDocument; ["click", "keydown", "input", "change"].forEach(ev => d.addEventListener(ev, () => { DASH_TOUCHED = true; }, true)); } catch(e){}
       let ok = false;
       try { const doc = $("#dashFrame").contentDocument, rb = doc && [...doc.querySelectorAll("button")].find(b => b.textContent.trim() === "Refresh");
         if (rb && !doc.getElementById("ewClose")){ const c = rb.cloneNode(false); c.id = "ewClose"; c.type = "button"; c.textContent = "✕ Close"; c.title = "Close the dashboard";
@@ -2053,7 +2054,7 @@ async function openDash(){
     });
   }
   pane.style.display = "flex";
-  if (DASH_CUR) return;
+  if (DASH_CUR){ const sv = dashSaved(DASH_CUR); if (!sv || Date.now() - sv.t > 60000) loadDash(DASH_CUR); return; }
   if (!DASH_URL){
     const j = await adminApi("dash.link");
     if (!j || !j.ok){ $("#dashMsg").textContent = j && j.error === "Unknown action" ? "The dashboard needs the updated Google Sheet script. Publish the new version, then try again." : "Couldn't open the dashboard: " + apiErr(j); return; }
@@ -2061,18 +2062,51 @@ async function openDash(){
   }
   loadDash(DASH_URL);
 }
-// The page is fetched as text (no Google cookies, so no "unable to open the file" from being signed into several Google accounts)
-let DASH_CUR = null, DASH_SEQ = 0;
-async function loadDash(url){
-  if (!url) return; const seq = ++DASH_SEQ, msg = $("#dashMsg"), f = $("#dashFrame");
-  msg.textContent = "Loading the dashboard…"; msg.style.display = "";
-  try {
-    const r = await fetch(url + (url.includes("?") ? "&" : "?") + "raw=1", {credentials: "omit"}); const j = await r.json();
-    if (seq !== DASH_SEQ) return;
-    if (!j || !j.ok || !j.html) throw new Error("no page");
-    DASH_CUR = url; $("#dashClose").style.display = ""; f.srcdoc = j.html; f.style.display = ""; msg.style.display = "none";
-  } catch(e){ if (seq === DASH_SEQ){ msg.textContent = "Couldn't load the dashboard. Check the connection and tap ⟳ Refresh."; } }
+// The page is fetched as text (no Google cookies, so no "unable to open the file" from being signed into several Google accounts).
+// The last few pages are kept on this phone: opening shows the saved copy at once, then swaps in fresh numbers a few seconds later.
+let DASH_CUR = null, DASH_SEQ = 0, DASH_TOUCHED = false;
+const DASH_KEEP = "routemaps:dashpages";
+function dashSaved(url){ const m = lsGet(DASH_KEEP) || {}; return m[url] || null; }
+function dashSave(url, html){
+  try { const m = lsGet(DASH_KEEP) || {}; m[url] = {html, t: Date.now()};
+    const keep = Object.keys(m).sort((a, b) => m[b].t - m[a].t).slice(0, 4), out = {}; keep.forEach(k => out[k] = m[k]);
+    localStorage.setItem(DASH_KEEP, JSON.stringify(out)); } catch(e){ try { localStorage.removeItem(DASH_KEEP); } catch(_){} }
 }
+async function dashFetch(url){
+  const r = await fetch(url + (url.includes("?") ? "&" : "?") + "raw=1", {credentials: "omit"}); const j = await r.json();
+  if (!j || !j.ok || !j.html) throw new Error("no page"); dashSave(url, j.html); return j.html;
+}
+function dashBadge(text, onTap){
+  let b = $("#dashBadge");
+  if (!b){ b = document.createElement("button"); b.id = "dashBadge"; b.type = "button";
+    b.style.cssText = "position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:3;border:0;border-radius:999px;padding:9px 16px;font:600 14px system-ui,sans-serif;background:#14306E;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.3)";
+    $("#dashPane").appendChild(b); }
+  if (!text){ b.style.display = "none"; return; }
+  b.textContent = text; b.style.display = ""; b.onclick = onTap || null; b.style.cursor = onTap ? "pointer" : "default";
+}
+function dashShow(url, html){
+  const f = $("#dashFrame"); DASH_CUR = url; DASH_TOUCHED = false; $("#dashClose").style.display = "";
+  f.srcdoc = html; f.style.display = ""; $("#dashMsg").style.display = "none";
+}
+async function loadDash(url){
+  if (!url) return; const seq = ++DASH_SEQ, msg = $("#dashMsg");
+  const saved = dashSaved(url);
+  if (saved){ dashShow(url, saved.html); dashBadge("⟳ Updating…"); }
+  else { msg.textContent = "Loading the dashboard…"; msg.style.display = ""; dashBadge(""); }
+  try {
+    const html = await dashFetch(url); if (seq !== DASH_SEQ) return;
+    if (!saved || DASH_CUR !== url){ dashShow(url, html); dashBadge(""); return; }
+    if (saved.html === html){ dashBadge(""); return; }
+    // someone is already clicking around the saved copy: don't yank the page away, offer the new numbers instead
+    if (DASH_TOUCHED) dashBadge("New numbers ready · tap to show", () => { dashShow(url, html); dashBadge(""); });
+    else { dashShow(url, html); dashBadge(""); }
+  } catch(e){
+    if (seq !== DASH_SEQ) return;
+    if (saved) dashBadge("Showing the last saved copy (no connection)"); else msg.textContent = "Couldn't load the dashboard. Check the connection and tap ⟳ Refresh.";
+  }
+}
+// get the dashboard ready in the background after an admin opens the app, so the first tap is instant
+if (ADMIN && DASH_URL) setTimeout(() => { if (!navigator.onLine) return; dashFetch(DASH_URL).catch(() => {}); }, 6000);
 $("#dashBtn").onclick = openDash;
 // the dashboard asks the app to load another of its pages (dates, SALT / Disposal) inside the panel
 window.addEventListener("message", e => {
@@ -2101,7 +2135,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
   if (a === "sections"){ location.reload(); return; }
-  if (a === "admin-out"){ try { localStorage.removeItem("routemaps:dashurl"); } catch(e){} DASH_URL = null; DASH_CUR = null; }
+  if (a === "admin-out"){ try { localStorage.removeItem("routemaps:dashurl"); localStorage.removeItem(DASH_KEEP); } catch(e){} DASH_URL = null; DASH_CUR = null; }
   if (a === "admin-out" && window.__FROM_SITE) return signOutSite(false);
   if (a === "admin-out"){ ADMIN = false; try { localStorage.removeItem("routemaps:admin"); } catch(e){} undoStack = []; applyRole(); render(); toast("Signed out. View only."); }
   if (a === "publish") publishSite();
