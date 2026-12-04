@@ -554,7 +554,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 e</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-04 f</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -2440,7 +2440,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2569,15 +2569,21 @@ async function openDash(){
   if (!pane){
     pane = document.createElement("div"); pane.id = "dashPane";
     pane.style.cssText = "position:fixed;inset:0;z-index:3000;background:#fff;display:flex;flex-direction:column";
-    pane.innerHTML = `<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top));background:#14306E;color:#fff">
-        <b style="flex:1;font-size:16px">📊 Dashboard</b>
-        <button class="btn" id="dashReload" style="min-height:38px;background:#fff!important;color:#000!important;border-color:#fff!important;opacity:1!important;font-weight:600">⟳ <span class="hide-sm">Refresh</span></button>
-        <button class="btn" id="dashClose" style="min-height:38px;background:#fff!important;color:#000!important;border-color:#fff!important;opacity:1!important;font-weight:600">✕ Close</button></div>
-      <div id="dashMsg" style="padding:24px;font-size:16px;color:#3c4352">Opening the dashboard…</div>
+    pane.style.paddingTop = "env(safe-area-inset-top)"; pane.style.background = "#14306E";
+    pane.innerHTML = `<button class="btn" id="dashClose" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:2;min-height:38px;background:#fff!important;color:#000!important;border-color:#fff!important;opacity:1!important;font-weight:600">✕ Close</button>
+      <div id="dashMsg" style="padding:24px;font-size:16px;color:#fff">Opening the dashboard…</div>
       <iframe id="dashFrame" title="Dashboard" style="flex:1;border:0;width:100%;display:none" allow="clipboard-write"></iframe>`;
     document.body.appendChild(pane);
     $("#dashClose").onclick = () => { pane.style.display = "none"; };
-    $("#dashReload").onclick = () => loadDash(DASH_CUR || DASH_URL);
+    // put a Close button right next to the dashboard's own Refresh button (the floating one is only a fallback)
+    $("#dashFrame").addEventListener("load", () => {
+      let ok = false;
+      try { const doc = $("#dashFrame").contentDocument, rb = doc && [...doc.querySelectorAll("button")].find(b => b.textContent.trim() === "Refresh");
+        if (rb && !doc.getElementById("ewClose")){ const c = rb.cloneNode(false); c.id = "ewClose"; c.type = "button"; c.textContent = "✕ Close"; c.title = "Close the dashboard";
+          c.style.marginLeft = "6px"; c.onclick = () => { pane.style.display = "none"; }; rb.after(c); }
+        ok = !!(doc && doc.getElementById("ewClose")); } catch(e){}
+      $("#dashClose").style.display = ok ? "none" : "";
+    });
   }
   pane.style.display = "flex";
   if (DASH_CUR) return;
@@ -2597,7 +2603,7 @@ async function loadDash(url){
     const r = await fetch(url + (url.includes("?") ? "&" : "?") + "raw=1", {credentials: "omit"}); const j = await r.json();
     if (seq !== DASH_SEQ) return;
     if (!j || !j.ok || !j.html) throw new Error("no page");
-    DASH_CUR = url; f.srcdoc = j.html; f.style.display = ""; msg.style.display = "none";
+    DASH_CUR = url; $("#dashClose").style.display = ""; f.srcdoc = j.html; f.style.display = ""; msg.style.display = "none";
   } catch(e){ if (seq === DASH_SEQ){ msg.textContent = "Couldn't load the dashboard. Check the connection and tap ⟳ Refresh."; } }
 }
 $("#dashBtn").onclick = openDash;
