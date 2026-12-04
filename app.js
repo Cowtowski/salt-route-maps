@@ -1526,7 +1526,7 @@ const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.
 function timerBtnHtml(l, num, attrs){
   const t0 = timerGet(l, num);
   return t0 ? `<button ${attrs.replace(/class="([^"]*)"/, 'class="$1 run"')}>■ Stop &amp; record · <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
-            : `<button ${attrs}>${noSvcTimer() ? "▶ Submit Work" : "▶ Start service"}</button>`;
+            : `<button ${attrs}>▶ Submit Work</button>`;
 }
 setInterval(() => document.querySelectorAll("[data-tclock]").forEach(e => e.textContent = fmtClock(Date.now() - +e.dataset.tclock)), 1000);
 const fmtClockT = t => new Date(t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
@@ -1782,15 +1782,7 @@ function servicedPrompt(l, sv){
 }
 async function driveRun(l){
   if (!(await askLocation(true))) return;
-  toast("Checking which stops are done…", 1500);
-  const sv = await serviced(l);
-  NAV.sv = sv;
-  if (sv.size){
-    const c = await servicedPrompt(l, sv);
-    if (c === "cancel") return;
-    if (c === "skip"){ const d = getDone(l); sv.forEach((v, n) => { if (!d.has(n)){ d.add(n); stampDone(l, n, v.t || Date.now(), v.by); } }); setDone(l, d); }
-    if (c === "all"){ setDone(l, new Set()); }
-  }
+  NAV.sv = null;   // Drive starts straight away (no "already serviced" check)
   startNav(l);
 }
 
@@ -1890,7 +1882,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 m";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-04 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
