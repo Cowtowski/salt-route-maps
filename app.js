@@ -1899,7 +1899,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-05 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-05 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3040,11 +3040,12 @@ function navBottom(s, meta, extra=""){
   const st = navStops(NAV.list), doneN = getDone(NAV.list).size;
   const sv = NAV.sv && NAV.sv.get(s.num);
   const key = [NAV.idx, s.num, !!NAV.arrivedAt, doneN, NAV.follow, NAV.voice, extra, !!sv, timerGet(NAV.list, s.num) ? 1 : 0].join("|");
-  const metaHtml = m => String(m || "").split(" · ").filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("");
-  if (NAV.botKey === key && $("#nvMeta")){ const m = metaHtml(meta); if ($("#nvMeta").innerHTML !== m) $("#nvMeta").innerHTML = m; return; }
+  const metaHtml = m => [...String(m || "").split(" · ").filter(Boolean), `Stop ${NAV.idx+1} of ${st.length}`, `${doneN} done`].map(x => `<span>${esc(x)}</span>`).join("");
+  if (NAV.botKey === key && $("#nvMeta")){ const m = metaHtml(meta); if (NAV.metaHtml !== m){ NAV.metaHtml = m; $("#nvMeta").innerHTML = m; metaWrap(); } return; }
+  NAV.metaHtml = metaHtml(meta);
   NAV.botKey = key;
   $("#navBot").innerHTML = `<div class="nav-stop"><span class="num" style="background:${NAV.list.color}">${s.num}</span>
-      <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small class="nvmeta"><span id="nvMeta">${metaHtml(meta)}</span><span>Stop ${NAV.idx+1} of ${st.length}</span><span>${doneN} done</span></small>
+      <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small class="nvmeta" id="nvMeta">${NAV.metaHtml}</small>
       ${(() => { if (!getDone(NAV.list).has(s.num)) return ""; const v = getDoneT(NAV.list)[s.num] || (NAV.sv && NAV.sv.get(s.num)) || {};
         return `<div style="background:#fef7e0;border:1px solid #f9e29c;color:#7a4f01;border-radius:8px;padding:6px 10px;margin-top:6px;font-weight:600">⚠ Already serviced on this run${v.t ? " at " + fmtT(v.t) : ""}${v.by ? " · " + esc(v.by) : ""}</div>`; })()}
       ${scopeHtml(s.places[0], "nav-note")}${sbHtml(s.places[0])}</div></div>
@@ -3061,9 +3062,18 @@ function navBottom(s, meta, extra=""){
   $("#nvCenter").onclick = () => { NAV.follow = true; NAV.pos && map.setView([NAV.pos.lat, NAV.pos.lng], 17); update(); };
   $("#nvVoice").onclick = () => { NAV.voice = !NAV.voice; lsSet("routemaps:voice", NAV.voice); if (!NAV.voice) try{speechSynthesis.cancel();}catch(e){} else { unlockSpeech(); say("Voice on"); } update(); };
   $("#nvEnd").onclick = stopNav;
+  metaWrap();
   const smb = $("#navBot [data-sm]"); // site map chip handled by global listener
   wireDone(s);
 }
+// When the stop info wraps, the new line starts with the next item, never with a " · "
+function metaWrap(){
+  const el = $("#nvMeta"); if (!el) return;
+  el.querySelectorAll(".brk").forEach(b => b.remove());
+  const sp = [...el.querySelectorAll("span")];
+  for (let i = 1; i < sp.length; i++) if (sp[i].offsetTop > sp[i-1].offsetTop + 2) el.insertBefore(Object.assign(document.createElement("i"), {className: "brk"}), sp[i]);
+}
+addEventListener("resize", () => metaWrap());
 function workRows(s){
   return `<div class="row" style="gap:8px;margin:8px 0">${timerBtnHtml(NAV.list, s.num, `class="btn tbtn" id="nvTimer" style="flex:1;justify-content:center;min-height:46px"`)}${logUrl() ? `<button class="btn" id="nvPhoto">📷 Photo</button>` : ""}${logUrl() && window.__SECTION === "disposal" && s.target ? wlBtnHtml(NAV.list, s.num, `type="button" class="btn wlbtn" id="nvWL" data-wl="${s.target.id}"`) : ""}</div>`;
 }
