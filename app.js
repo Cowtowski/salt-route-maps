@@ -1899,7 +1899,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-04 o";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-05 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3040,19 +3040,20 @@ function navBottom(s, meta, extra=""){
   const st = navStops(NAV.list), doneN = getDone(NAV.list).size;
   const sv = NAV.sv && NAV.sv.get(s.num);
   const key = [NAV.idx, s.num, !!NAV.arrivedAt, doneN, NAV.follow, NAV.voice, extra, !!sv, timerGet(NAV.list, s.num) ? 1 : 0].join("|");
-  if (NAV.botKey === key && $("#nvMeta")){ const m = meta ? meta + " · " : ""; if ($("#nvMeta").textContent !== m) $("#nvMeta").textContent = m; return; }
+  const metaHtml = m => String(m || "").split(" · ").filter(Boolean).map(x => `<span>${esc(x)}</span>`).join("");
+  if (NAV.botKey === key && $("#nvMeta")){ const m = metaHtml(meta); if ($("#nvMeta").innerHTML !== m) $("#nvMeta").innerHTML = m; return; }
   NAV.botKey = key;
   $("#navBot").innerHTML = `<div class="nav-stop"><span class="num" style="background:${NAV.list.color}">${s.num}</span>
-      <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small><span id="nvMeta">${meta ? esc(meta) + " · " : ""}</span>Stop ${NAV.idx+1} of ${st.length} · ${doneN} done</small>
+      <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small class="nvmeta"><span id="nvMeta">${metaHtml(meta)}</span><span>Stop ${NAV.idx+1} of ${st.length}</span><span>${doneN} done</span></small>
       ${(() => { if (!getDone(NAV.list).has(s.num)) return ""; const v = getDoneT(NAV.list)[s.num] || (NAV.sv && NAV.sv.get(s.num)) || {};
         return `<div style="background:#fef7e0;border:1px solid #f9e29c;color:#7a4f01;border-radius:8px;padding:6px 10px;margin-top:6px;font-weight:600">⚠ Already serviced on this run${v.t ? " at " + fmtT(v.t) : ""}${v.by ? " · " + esc(v.by) : ""}</div>`; })()}
       ${scopeHtml(s.places[0], "nav-note")}${sbHtml(s.places[0])}</div></div>
     ${extra}
     ${NAV.arrivedAt ? "" : workRows(s)}
     <div class="nav-btns">
-      <button class="btn" id="nvPrev" title="Previous stop">◀</button>
+      <button class="btn" id="nvPrev" title="Previous stop">◀ Go Back</button>
       <button class="btn" id="nvSkip">Skip ▶</button>
-      <button class="btn" id="nvCenter" ${NAV.follow ? "disabled" : ""}>◎ Recenter</button>
+      <button class="btn" id="nvCenter" title="Recenter" ${NAV.follow ? "disabled" : ""}>◎</button>
       <button class="btn" id="nvVoice">${NAV.voice ? "🔊" : "🔇"}</button>
       <button class="btn danger" id="nvEnd">End</button>
     </div>`;
