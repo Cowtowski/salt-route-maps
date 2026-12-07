@@ -213,13 +213,33 @@ async function glShow(){
 }
 function glHide(){ if (GL.div) GL.div.style.display = "none"; document.body.classList.remove("glbase"); }
 function glRestyle(){ const st = glWantStyle(); if (GL.map && st && GL.style !== st){ GL.style = st; GL.map.setStyle(st); } glToggleBtn(); }
+// Draw the Mapbox map in the same frame as the regular map moves (otherwise it trails one frame behind and looks shaky)
+function glRedraw(){
+  const m = GL.map; if (GL.noSync || !m || !m.style || typeof m._render !== "function") return;
+  try { if (m._frame){ m._frame.cancel(); m._frame = null; } m._render(); } catch(e){ GL.noSync = true; }
+}
 function glSync(){
-  if (!GL.layer || !GL.map) return;
+  if (!GL.layer || !GL.map || GL.anim) return;
   const c = map.getCenter();
   GL.map.jumpTo({center: [c.lng, c.lat], zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0});
+  glRedraw();
 }
 map.on("move zoom rotate viewreset", glSync);
-map.on("zoomanim", e => { if (GL.layer && GL.map) GL.map.easeTo({center: [e.center.lng, e.center.lat], zoom: e.zoom - 1, duration: 250}); });
+// Zoom animations (+/−, double-tap, mouse wheel, end of a pinch): the regular map scales around one fixed point over 0.25 s
+// with its own easing curve. The Mapbox map does exactly the same, around the same point, so the two stay glued together.
+const zEase = (() => { const x1 = 0, y1 = 0, x2 = .25, y2 = 1;        // CSS cubic-bezier(0,0,.25,1), Leaflet's zoom curve
+  const B = (t, a, b) => 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t;
+  return x => { let lo = 0, hi = 1, t = x; for (let i = 0; i < 18; i++){ t = (lo + hi) / 2; if (B(t, x1, x2) < x) lo = t; else hi = t; } return B(t, y1, y2); }; })();
+map.on("zoomanim", e => {
+  if (!GL.layer || !GL.map) return;
+  const z0 = map.getZoom(), k = Math.pow(2, e.zoom - z0), c0 = map.project(map.getCenter(), z0), c1 = map.project(e.center, z0);
+  const opts = {zoom: e.zoom - 1, duration: 250, easing: zEase};
+  if (Math.abs(k - 1) > 1e-6){ const fp = map.unproject(c1.multiplyBy(k).subtract(c0).divideBy(k - 1), z0); opts.around = [fp.lng, fp.lat]; }
+  else opts.center = [e.center.lng, e.center.lat];
+  GL.anim = true; clearTimeout(GL.animT);
+  GL.map.easeTo(opts);
+  GL.animT = setTimeout(() => { GL.anim = false; glSync(); }, 270);
+});
 map.on("resize", () => { if (GL.layer && GL.map){ GL.map.resize(); glSync(); } });
 // Drive mode: a button to switch between Mapbox's driving map and the normal map
 function glToggleBtn(){
@@ -2030,6 +2050,7 @@ function servicedPrompt(l, sv){
   });
 }
 async function driveRun(l){
+  compassStart();   // first thing in the Drive tap: iPhone only lets a page ask for the compass straight from a tap
   if (!(await askLocation(true))) return;
   NAV.sv = null;   // Drive starts straight away (no "already serviced" check)
   startNav(l);
@@ -2158,7 +2179,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 p";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3141,6 +3162,10 @@ function nextUndone(from){ const st = navStops(NAV.list), done = getDone(NAV.lis
 async function startNav(l){
   if (!navigator.geolocation){ toast("This browser can't use GPS"); return; }
   compassStart();   // must start inside the Drive tap (iPhone asks permission for the compass)
+  setTimeout(() => { if (!NAV.on) return;
+    if (COMPASS.h == null || Date.now() - COMPASS.t > 5000)
+      toast(COMPASS.denied ? "Compass not allowed, so the arrow shows your driving direction. Allow Motion & Orientation for this site in Safari settings to use the compass."
+                           : "No compass reading, so the arrow shows your driving direction. Tap ◎ to try the compass again.", 6000); }, 4000);
   NAV.runt = null; runTime(l).then(r => { NAV.runt = r; }).catch(() => {});
   NAV.list = l; NAV.on = true; NAV.route = null; NAV.follow = true; NAV.spoken = {}; NAV.arrivedAt = null; NAV.topHtml = NAV.botKey = null; NAV.cache = {}; NAV.off = 0; NAV.shown = null;
   // a property the user just tapped (pin or list) is where Drive starts; otherwise the next stop not done
@@ -3267,27 +3292,39 @@ function onPos(p){
 // ---------- Which way the phone is pointing (the compass), shown by the arrow on the blue dot ----------
 // Android: "absolute" orientation (alpha counts anticlockwise from north). iPhone: webkitCompassHeading (needs permission).
 // Without a compass, the GPS direction of travel is used while moving.
-const COMPASS = {h: null, t: 0, on: false, raf: 0};
+const COMPASS = {h: null, t: 0, on: false, asked: false, raf: 0, src: ""};
+const scrAngle = () => (screen.orientation && typeof screen.orientation.angle === "number") ? screen.orientation.angle : (window.orientation || 0);
+// Android gives the phone's tilt too, so work out where the phone really points: the top of the screen when it's lying flat,
+// the back (camera side) when it's held up, and a mix in between. alpha = turn from north (anticlockwise), beta = tilt forward, gamma = tilt sideways.
+function headingFrom(a, b, g){
+  const r = Math.PI / 180, cZ = Math.cos(a * r), sZ = Math.sin(a * r), cX = Math.cos(b * r), sX = Math.sin(b * r), cY = Math.cos(g * r), sY = Math.sin(g * r);
+  const o = scrAngle() * r, so = Math.sin(o), co = Math.cos(o);
+  // screen's "up" and the phone's back, in east / north terms
+  const ux = so * (cZ * cY - sZ * sX * sY) + co * (-sZ * cX), uy = so * (sZ * cY + cZ * sX * sY) + co * (cZ * cX);
+  const bx = -(cZ * sY + sZ * sX * cY), by = -(sZ * sY - cZ * sX * cY);
+  const x = ux + bx, y = uy + by; if (Math.abs(x) + Math.abs(y) < 1e-3) return null;
+  return (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+}
 function compassStart(){
-  if (COMPASS.on) return; COMPASS.on = true;
-  const scr = () => (screen.orientation && typeof screen.orientation.angle === "number") ? screen.orientation.angle : (window.orientation || 0);
-  const take = raw => { if (raw == null || isNaN(raw)) return;
-    let h = (raw + scr()) % 360; if (h < 0) h += 360;
+  if (COMPASS.on) return;
+  const take = (h, src) => { if (h == null || isNaN(h)) return;
+    h %= 360; if (h < 0) h += 360; COMPASS.src = src;
     if (COMPASS.h == null) COMPASS.h = h;
     else { let d = h - COMPASS.h; if (d > 180) d -= 360; if (d < -180) d += 360; COMPASS.h = (COMPASS.h + d * .25 + 360) % 360; }   // smooth out jitter
     COMPASS.t = Date.now();
     if (!COMPASS.raf) COMPASS.raf = requestAnimationFrame(() => { COMPASS.raf = 0; pointMe(); }); };
-  const listen = () => {
+  const listen = () => { if (COMPASS.on) return; COMPASS.on = true;
     if ("ondeviceorientationabsolute" in window)
-      addEventListener("deviceorientationabsolute", e => { if (e.alpha != null) take(360 - e.alpha); });
-    else addEventListener("deviceorientation", e => {
-      if (e.webkitCompassHeading != null) take(e.webkitCompassHeading);      // iPhone: already clockwise from north
-      else if (e.absolute && e.alpha != null) take(360 - e.alpha); });
+      addEventListener("deviceorientationabsolute", e => { if (e.alpha != null) take(headingFrom(e.alpha, e.beta || 0, e.gamma || 0), "android"); });
+    addEventListener("deviceorientation", e => {
+      if (e.webkitCompassHeading != null) take(e.webkitCompassHeading + scrAngle(), "iphone");   // iPhone: already clockwise from north, tilt handled by iOS
+      else if (e.absolute && e.alpha != null && !("ondeviceorientationabsolute" in window)) take(headingFrom(e.alpha, e.beta || 0, e.gamma || 0), "abs"); });
   };
   try {
-    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function")
-      DeviceOrientationEvent.requestPermission().then(r => { if (r === "granted") listen(); }).catch(() => {});
-    else listen();
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function"){
+      if (COMPASS.asked) return; COMPASS.asked = true;
+      DeviceOrientationEvent.requestPermission().then(r => { if (r === "granted") listen(); else COMPASS.denied = true; }).catch(() => { COMPASS.asked = false; });
+    } else listen();
   } catch(e){}
 }
 function pointMe(){
@@ -3303,17 +3340,18 @@ function pointMe(){
 map.on("rotate", () => { if (NAV.on) pointMe(); });
 // Slide the blue dot from where it was to the new reading instead of jumping; the map follows gently
 function glideMe(to){
-  const from = NAV.shown || to, d = hav(from, to); NAV.shown = to;
-  NAV.acc.setLatLng(to).setRadius(NAV.pos.acc || 20);
+  const cur = NAV.me.getLatLng(), from = [cur.lat, cur.lng], d = hav(from, to); NAV.shown = to;
+  NAV.acc.setRadius(NAV.pos.acc || 20);
   cancelAnimationFrame(NAV.anim);
-  if (d < 1.5 || d > 300){ NAV.me.setLatLng(to); }       // tiny wobble or a big jump: just place it
-  else { const t0 = performance.now(), dur = 900;
-    const step = now => { const k = Math.min(1, (now - t0) / dur);
-      NAV.me.setLatLng([from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k]); if (k < 1) NAV.anim = requestAnimationFrame(step); };
+  if (d < .5 || d > 300){ NAV.me.setLatLng(to); NAV.acc.setLatLng(to); }       // no real move, or a big jump: just place it
+  else { const t0 = performance.now(), dur = 1000;
+    // dot and accuracy circle slide together at a steady speed, in step with the map following them, until the next GPS reading
+    const step = now => { const k = Math.min(1, (now - t0) / dur), e = k, ll = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
+      NAV.me.setLatLng(ll); NAV.acc.setLatLng(ll); if (k < 1) NAV.anim = requestAnimationFrame(step); };
     NAV.anim = requestAnimationFrame(step); }
   if (NAV.follow && d >= 1.5){
     if (map.getZoom() < 16) map.setView(to, 17, {animate: false});
-    else map.panTo(to, {animate: true, duration: .9, easeLinearity: 1, noMoveStart: true});
+    else map.panTo(to, {animate: true, duration: 1, easeLinearity: 1, noMoveStart: true});
   }
 }
 function progress(){
@@ -3374,12 +3412,12 @@ function navBottom(s, meta, extra=""){
     <div class="nav-btns">
       <button class="btn" id="nvPrev" title="Previous stop">◀ Go Back</button>
       <button class="btn" id="nvSkip">Skip ▶</button>
-      <button class="btn" id="nvCenter" title="Recenter" ${NAV.follow ? "disabled" : ""}>◎</button>
+      <button class="btn" id="nvCenter" title="Recenter (and turn on the compass)">◎</button>
       <button class="btn" id="nvVoice">${NAV.voice ? "🔊" : "🔇"}</button>
       <button class="btn danger" id="nvEnd">End</button>
     </div>`;
   $("#nvPrev").onclick = () => goStop(-1); $("#nvSkip").onclick = () => goStop(1);
-  $("#nvCenter").onclick = () => { NAV.follow = true; NAV.pos && map.setView([NAV.pos.lat, NAV.pos.lng], 17); update(); };
+  $("#nvCenter").onclick = () => { compassStart(); NAV.follow = true; NAV.pos && map.setView([NAV.pos.lat, NAV.pos.lng], 17); update(); };
   $("#nvVoice").onclick = () => { NAV.voice = !NAV.voice; lsSet("routemaps:voice", NAV.voice); if (!NAV.voice) try{speechSynthesis.cancel();}catch(e){} else { unlockSpeech(); say("Voice on"); } update(); };
   $("#nvEnd").onclick = stopNav;
   metaWrap();
