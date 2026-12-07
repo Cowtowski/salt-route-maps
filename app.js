@@ -136,7 +136,7 @@ const getList = id => S.lists.find(l => l.id === id);
 function findPlace(pid){ for (const l of S.lists){ const i = l.places.findIndex(p => p.id === pid); if (i > -1) return {list: l, place: l.places[i], index: i}; } return null; }
 
 // ---------- map ----------
-const map = L.map("map", {zoomControl: true, rotate: true, touchRotate: true, bearing: 0, shiftKeyRotate: true, rotateControl: {closeOnZeroBearing: true, position: "topleft"}}).setView([S.view.lat, S.view.lng], S.view.z);
+const map = L.map("map", {zoomControl: true, rotate: true, touchRotate: false, zoomSnap: 0, zoomDelta: 1, wheelPxPerZoomLevel: 90, bearing: 0, shiftKeyRotate: true, rotateControl: {closeOnZeroBearing: true, position: "topleft"}}).setView([S.view.lat, S.view.lng], S.view.z);
 const street = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
   {crossOrigin: true, maxZoom: 20, maxNativeZoom: 19, attribution: "Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors"});
 const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -214,8 +214,13 @@ async function glShow(){
 function glHide(){ if (GL.div) GL.div.style.display = "none"; document.body.classList.remove("glbase"); }
 function glRestyle(){ const st = glWantStyle(); if (GL.map && st && GL.style !== st){ GL.style = st; GL.map.setStyle(st); } glToggleBtn(); }
 // Draw the Mapbox map in the same frame as the regular map moves (otherwise it trails one frame behind and looks shaky)
+// A pinch can move the map several times between two screen frames: draw at most once per frame (the first time, so it
+// matches what's on screen), and once more at the end of the frame for the last position.
 function glRedraw(){
   const m = GL.map; if (GL.noSync || !m || !m.style || typeof m._render !== "function") return;
+  const now = performance.now();
+  if (now - (GL.lastDraw || 0) < 12){ if (!GL.trail){ GL.trail = requestAnimationFrame(() => { GL.trail = 0; glRedraw(); }); } return; }
+  GL.lastDraw = now;
   try { if (m._frame){ m._frame.cancel(); m._frame = null; } m._render(); } catch(e){ GL.noSync = true; }
 }
 function glSync(){
@@ -225,6 +230,11 @@ function glSync(){
   glRedraw();
 }
 map.on("move zoom rotate viewreset", glSync);
+// Two-finger rotate (Menu switch, off unless turned on on this phone; pinch zoom is smoother without it)
+function applyRotate(){
+  try { if (uiPref("rot")) map.touchRotate.enable(); else { map.touchRotate.disable(); if (map.getBearing && map.getBearing()) map.setBearing(0); } } catch(e){}
+}
+applyRotate();
 // Zoom animations (+/−, double-tap, mouse wheel, end of a pinch): the regular map scales around one fixed point over 0.25 s
 // with its own easing curve. The Mapbox map does exactly the same, around the same point, so the two stay glued together.
 const zEase = (() => { const x1 = 0, y1 = 0, x2 = .25, y2 = 1;        // CSS cubic-bezier(0,0,.25,1), Leaflet's zoom curve
@@ -439,11 +449,11 @@ function applyLayout(){
 }
 // Bigger buttons / high contrast: easier with gloves on and in the dark (saved on this phone)
 // both are on unless someone turns them off on this phone
-function uiPref(k){ const v = lsGet("routemaps:ui-" + k); return v === null || v === undefined ? true : !!v; }
+function uiPref(k){ const v = lsGet("routemaps:ui-" + k); return v === null || v === undefined ? !["ptr", "rot"].includes(k) : !!v; }   // the direction arrow and two-finger rotate start off
 function applyUiPrefs(){
   const big = uiPref("big"), hc = uiPref("hc");
   document.body.classList.toggle("bigui", big); document.body.classList.toggle("hicon", hc);
-  document.querySelectorAll("[data-uichk]").forEach(c => c.textContent = (c.dataset.uichk === "big" ? big : hc) ? "✓" : "");
+  document.querySelectorAll("[data-uichk]").forEach(c => c.textContent = uiPref(c.dataset.uichk) ? "✓" : "");
   setTimeout(() => { try { map.invalidateSize(); } catch(e){} }, 50);
 }
 function render(opts={}){ renderSide(); renderMap(); $("#mapTitle").value = S.title; document.title = "East-West Services"; $("#lineToggle").checked = !!S.showLines; $("#undoBtn").disabled = !undoStack.length; }
@@ -2050,7 +2060,7 @@ function servicedPrompt(l, sv){
   });
 }
 async function driveRun(l){
-  compassStart();   // first thing in the Drive tap: iPhone only lets a page ask for the compass straight from a tap
+  if (uiPref("ptr")) compassStart();   // first thing in the Drive tap: iPhone only lets a page ask for the compass straight from a tap
   if (!(await askLocation(true))) return;
   NAV.sv = null;   // Drive starts straight away (no "already serviced" check)
   startNav(l);
@@ -2179,7 +2189,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 p";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 r";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2424,6 +2434,10 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "truck"){ askDriver(() => toast("Saved on this phone")); return; }
   if (a === "sms"){ openSms(); return; }
   if (a === "ui-big" || a === "ui-hc"){ const k = a === "ui-big" ? "big" : "hc"; lsSet("routemaps:ui-" + k, !uiPref(k)); applyUiPrefs(); return; }
+  if (a === "ui-rot"){ const on = !uiPref("rot"); lsSet("routemaps:ui-rot", on); applyUiPrefs(); applyRotate();
+    toast(on ? "Two-finger rotate on: twist two fingers to turn the map" : "Two-finger rotate off: the map points north again", 3000); return; }
+  if (a === "ui-ptr"){ const on = !uiPref("ptr"); lsSet("routemaps:ui-ptr", on); applyUiPrefs(); if (on) compassStart(); pointMe();
+    toast(on ? "Direction arrow on: it shows which way your phone is pointing in Drive" : "Direction arrow off", 3000); return; }
   if (a === "contacts"){ openContacts(); return; }
   if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
@@ -3161,8 +3175,8 @@ function nextUndone(from){ const st = navStops(NAV.list), done = getDone(NAV.lis
   for (let i = from; i < st.length; i++) if (!done.has(st[i].num) && st[i].target) return i; return -1; }
 async function startNav(l){
   if (!navigator.geolocation){ toast("This browser can't use GPS"); return; }
-  compassStart();   // must start inside the Drive tap (iPhone asks permission for the compass)
-  setTimeout(() => { if (!NAV.on) return;
+  if (uiPref("ptr")) compassStart();   // must start inside the Drive tap (iPhone asks permission for the compass)
+  setTimeout(() => { if (!NAV.on || !uiPref("ptr")) return;
     if (COMPASS.h == null || Date.now() - COMPASS.t > 5000)
       toast(COMPASS.denied ? "Compass not allowed, so the arrow shows your driving direction. Allow Motion & Orientation for this site in Safari settings to use the compass."
                            : "No compass reading, so the arrow shows your driving direction. Tap ◎ to try the compass again.", 6000); }, 4000);
@@ -3330,6 +3344,7 @@ function compassStart(){
 function pointMe(){
   if (!NAV.me) return;
   const el = NAV.me.getElement && NAV.me.getElement(), hd = el && el.querySelector(".me-head"); if (!hd) return;
+  if (!uiPref("ptr")){ hd.style.display = "none"; return; }   // turned off in Menu → Direction arrow
   const c = NAV.pos || {}, gps = c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.5 ? c.heading : null;
   const h = COMPASS.h != null && Date.now() - COMPASS.t < 5000 ? COMPASS.h : gps;
   if (h == null){ hd.style.display = "none"; return; }
@@ -3417,7 +3432,7 @@ function navBottom(s, meta, extra=""){
       <button class="btn danger" id="nvEnd">End</button>
     </div>`;
   $("#nvPrev").onclick = () => goStop(-1); $("#nvSkip").onclick = () => goStop(1);
-  $("#nvCenter").onclick = () => { compassStart(); NAV.follow = true; NAV.pos && map.setView([NAV.pos.lat, NAV.pos.lng], 17); update(); };
+  $("#nvCenter").onclick = () => { if (uiPref("ptr")) compassStart(); NAV.follow = true; NAV.pos && map.setView([NAV.pos.lat, NAV.pos.lng], 17); update(); };
   $("#nvVoice").onclick = () => { NAV.voice = !NAV.voice; lsSet("routemaps:voice", NAV.voice); if (!NAV.voice) try{speechSynthesis.cancel();}catch(e){} else { unlockSpeech(); say("Voice on"); } update(); };
   $("#nvEnd").onclick = stopNav;
   metaWrap();
