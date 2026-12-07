@@ -2012,19 +2012,31 @@ async function loadProgress(){
   box.querySelectorAll("[data-pgopen]").forEach(el => el.onclick = () => { $("#dlg").close(); ui.openList = el.dataset.pgopen; render(); fitList(getList(ui.openList)); });
 }
 
-// ---------- Routing (two servers, then Google Maps) ----------
+// ---------- Routing: Mapbox (live traffic) first, then the two free servers, then Google Maps ----------
 const ROUTERS = ["https://router.project-osrm.org", "https://routing.openstreetmap.de/routed-car"];
-// Ask the main server; if it hasn't answered in 1.5 s, ask the backup too. First good answer wins, the other is cancelled.
+// Mapbox public token, locked in Mapbox to this site's address (it only works from cowtowski.github.io/salt-route-maps)
+const MAPBOX_TOKEN = "pk.eyJ1IjoiZWFzdC13ZXN0LXNlcnZpY2UiLCJhIjoiY214ZHFiY2E1MDJhaTJ4b250azYwcWhhNyJ9.Kwkj45hngQLLJG9-mAi20A";
+let MB_OFF = false;   // set if Mapbox refuses the token (wrong site, bad token): the free servers carry on alone
+// Mapbox answers in the same shape as the free servers. Its live-traffic profile takes A→B routes (2 points), which is what Drive mode asks for.
+const mbUrl = path => { const m = /^\/route\/v1\/driving\/([^?]+)\?(.*)$/.exec(path); if (!m || m[1].split(";").length !== 2) return "";
+  const extra = /steps=true/.test(m[2]) ? "&voice_instructions=true&banner_instructions=true&voice_units=metric&annotations=congestion" : "";
+  return "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/" + m[1] + "?" + m[2] + extra + (window.__LANG === "es" ? "&language=es" : "") + "&access_token=" + MAPBOX_TOKEN; };
+// Ask Mapbox first; the main free server joins after 1.5 s and the backup after 3 s (or straight away if Mapbox can't be used).
+// First good answer wins and the rest are cancelled.
 async function osrm(path, ms = 7000){
   const ctrls = [];
-  const one = (base, delay) => new Promise((res, rej) => setTimeout(async () => {
+  const one = (url, delay, isMB) => new Promise((res, rej) => setTimeout(async () => {
     if (ctrls.done) return rej(new Error("done"));
     const c = new AbortController(); ctrls.push(c); const t = setTimeout(() => c.abort(), ms);
-    try { const r = await fetch(base + path, {signal: c.signal}); const j = await r.json(); clearTimeout(t);
-      if (j.code === "Ok" && j.routes && j.routes.length) res(j); else rej(new Error(j.code || "No route")); }
+    try { const r = await fetch(url, isMB ? {signal: c.signal, referrerPolicy: "no-referrer-when-downgrade", credentials: "omit"} : {signal: c.signal});
+      if (isMB && (r.status === 401 || r.status === 403)) MB_OFF = true;
+      const j = await r.json(); clearTimeout(t);
+      if (j.code === "Ok" && j.routes && j.routes.length){ if (isMB) j.src = "mapbox"; res(j); } else rej(new Error(j.code || "No route")); }
     catch(e){ clearTimeout(t); rej(e); }
   }, delay));
-  try { const j = await Promise.any(ROUTERS.map((b, i) => one(b, i * 1500))); return j; }
+  const mb = !MB_OFF && MAPBOX_TOKEN ? mbUrl(path) : "", gap = mb ? 1500 : 0;
+  const tries = (mb ? [one(mb, 0, true)] : []).concat(ROUTERS.map((b, i) => one(b + path, gap + i * 1500)));
+  try { const j = await Promise.any(tries); return j; }
   catch(e){ throw new Error("No route"); }
   finally { ctrls.done = true; ctrls.forEach(c => { try { c.abort(); } catch(e){} }); }
 }
@@ -2033,10 +2045,28 @@ const RUNT = lsGet("routemaps:runt") || {};
 async function runTime(l){
   const st = navStops(l).filter(s => s.target); if (st.length < 2) return null;
   const key = st.map(s => s.target.lat.toFixed(4) + "," + s.target.lng.toFixed(4)).join(";");
-  if (RUNT[l.id] && RUNT[l.id].key === key) return RUNT[l.id];
-  const j = await osrm(`/route/v1/driving/${st.map(s => s.target.lng + "," + s.target.lat).join(";")}?overview=false`, 15000);
-  const r = {key, dur: j.routes[0].duration, dist: j.routes[0].distance, legs: j.routes[0].legs.map(x => x.duration), nums: st.map(s => s.num)};
+  const old = RUNT[l.id] && RUNT[l.id].key === key ? RUNT[l.id] : null;
+  if (old && (old.src !== "mapbox" ? MB_OFF : Date.now() - (old.t || 0) < 120 * 60000)) return old;   // traffic run time: refreshed at most every 2 hours
+  let r = null;
+  if (!MB_OFF) try { r = await runTimeMB(st); r.key = key; } catch(e){ r = null; }
+  if (!r){ if (old) return old;
+    const j = await osrm(`/route/v1/driving/${st.map(s => s.target.lng + "," + s.target.lat).join(";")}?overview=false`, 15000);
+    r = {key, dur: j.routes[0].duration, dist: j.routes[0].distance, legs: j.routes[0].legs.map(x => x.duration), nums: st.map(s => s.num), t: Date.now()}; }
   RUNT[l.id] = r; lsSet("routemaps:runt", RUNT); return r;
+}
+// Mapbox live traffic takes 3 points per request, so the run goes in overlapping pieces (A-B-C, C-D-E, …), 4 at a time
+async function runTimeMB(st){
+  const pts = st.map(s => s.target.lng.toFixed(6) + "," + s.target.lat.toFixed(6)), parts = [];
+  for (let i = 0; i < pts.length - 1; i += 2) parts.push(pts.slice(i, i + 3));
+  const out = new Array(parts.length);
+  for (let i = 0; i < parts.length; i += 4) await Promise.all(parts.slice(i, i + 4).map(async (pp, k) => {
+    const r = await fetch("https://api.mapbox.com/directions/v5/mapbox/driving-traffic/" + pp.join(";") + "?overview=false&access_token=" + MAPBOX_TOKEN,
+      {referrerPolicy: "no-referrer-when-downgrade", credentials: "omit"});
+    if (r.status === 401 || r.status === 403) MB_OFF = true;
+    const j = await r.json(); if (j.code !== "Ok" || !j.routes || !j.routes.length) throw new Error("no route");
+    out[i + k] = j.routes[0]; }));
+  const legs = out.flatMap(x => x.legs.map(g => g.duration));
+  return {dur: out.reduce((a, x) => a + x.duration, 0), dist: out.reduce((a, x) => a + x.distance, 0), legs, nums: st.map(s => s.num), t: Date.now(), src: "mapbox"};
 }
 function showRunTime(l){
   runTime(l).then(r => { const el = $("#runTime"); if (!r || !el || ui.openList !== l.id) return;
@@ -2049,7 +2079,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3062,7 +3092,8 @@ function buildRoute(j){
   const cum = [0]; for (let i = 1; i < coords.length; i++) cum.push(cum[i-1] + hav(coords[i-1], coords[i]));
   const steps = rt.legs[0].steps; const sc = []; let acc = 0; steps.forEach(st => { sc.push(acc); acc += st.distance; });
   const scale = acc ? cum[cum.length-1] / acc : 1; // align step distances with geometry length
-  return {coords, cum, steps, stepStart: sc.map(x => x * scale), duration: rt.duration, distance: cum[cum.length-1]};
+  const cong = rt.legs[0].annotation && rt.legs[0].annotation.congestion || null;   // Mapbox: traffic per piece of the line
+  return {coords, cum, steps, stepStart: sc.map(x => x * scale), duration: rt.duration, distance: cum[cum.length-1], cong, src: j.src || "osrm", scale};
 }
 const routePath = (a, b) => `/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&steps=true`;
 // Routes already worked out, by stop number, with where they start. Reused when the driver is still near that start point.
@@ -3085,10 +3116,23 @@ function prefetchNext(){
   osrm(routePath(from, nx.target), 12000).then(j => { NAV.cache[nx.num] = {from, to: {lat: nx.target.lat, lng: nx.target.lng}, route: buildRoute(j), t: Date.now()}; })
     .catch(() => {}).finally(() => { if (NAV.prefetching === nx.num) NAV.prefetching = null; });
 }
+async function refreshRoute(s){
+  if (NAV.refreshing) return; NAV.refreshing = true;
+  const a = {lat: NAV.pos.lat, lng: NAV.pos.lng}, b = s.target, idx = NAV.idx;
+  try { const j = await osrm(routePath(a, b)); const r = buildRoute(j);
+    NAV.cache[s.num] = {from: a, to: {lat: b.lat, lng: b.lng}, route: r, t: Date.now()};
+    if (NAV.on && NAV.idx === idx && !NAV.arrivedAt){ NAV.route = r; NAV.off = 0; drawNav(); update(); }
+  } catch(e){}
+  NAV.refreshing = false;
+}
 async function fetchRoute(){
   const s = curStop(); if (!s || !NAV.pos || NAV.fetching) return;
   const hit = cachedRoute(s);
-  if (hit){ NAV.route = hit; NAV.spoken = {}; NAV.off = 0; NAV.lastFetch = Date.now(); drawNav(); update(); prefetchNext(); return; }
+  if (hit){ NAV.route = hit; NAV.spoken = {}; NAV.off = 0; NAV.lastFetch = Date.now(); drawNav(); update(); prefetchNext();
+    // worked out more than 5 minutes ago: drive on it now, and quietly get today's traffic for the same trip
+    const age = Date.now() - ((NAV.cache[s.num] || {}).t || 0);
+    if (age > 5 * 60000 && !MB_OFF) refreshRoute(s);
+    return; }
   NAV.fetching = true; NAV.lastFetch = Date.now();
   const a = {lat: NAV.pos.lat, lng: NAV.pos.lng}, b = s.target, idx = NAV.idx;
   try {
@@ -3181,8 +3225,14 @@ function update(){
   let k = 0; for (let i = 0; i < rt.steps.length; i++) if (rt.stepStart[i] <= pr.along + 5) k = i;
   const next = rt.steps[k+1] || rt.steps[k], toMan = (rt.stepStart[k+1] != null ? rt.stepStart[k+1] : rt.distance) - pr.along;
   const remain = Math.max(0, rt.distance - pr.along), eta = rt.duration * (remain / (rt.distance || 1));
-  const text = instr(next), mod = (next.maneuver || {}).modifier, arrow = next.maneuver && next.maneuver.type === "arrive" ? "🏁" : (ARROWS[mod] || "⬆");
-  for (const th of [500, 150, 30]){ const key = (k+1) + ":" + th;
+  const text = (next.maneuver && next.maneuver.instruction) || instr(next), mod = (next.maneuver || {}).modifier, arrow = next.maneuver && next.maneuver.type === "arrive" ? "🏁" : (ARROWS[mod] || "⬆");
+  const vis = (rt.steps[k].voiceInstructions || []).slice().sort((a, b) => a.distanceAlongGeometry - b.distanceAlongGeometry);
+  if (vis.length){
+    // Mapbox says when to speak each line ("In 400 metres, turn right onto Main Street, then turn left"); speak the latest one that's due
+    const sc = rt.scale || 1, due = vis.findIndex(v => toMan <= v.distanceAlongGeometry * sc + 5);
+    if (due > -1){ const key = k + ":v" + due;
+      if (!NAV.spoken[key]){ for (let j = due; j < vis.length; j++) NAV.spoken[k + ":v" + j] = 1; say(vis[due].announcement); } }
+  } else for (const th of [500, 150, 30]){ const key = (k+1) + ":" + th;
     if (toMan <= th && toMan > (th === 30 ? -20 : th * .4) && !NAV.spoken[key]){ NAV.spoken[key] = 1; say(th === 30 ? text : `In ${fmtDist(toMan)}, ${text}`); break; } }
   setTop(`<div class="nav-arrow">${arrow}</div><div class="nav-text"><div class="nav-dist">${fmtDist(toMan)}</div><div class="nav-instr">${esc(text)}</div></div>`);
   const rl = runLeft(eta);
@@ -3269,7 +3319,12 @@ function drawNav(){
   L.circleMarker([s.target.lat, s.target.lng], {radius: 18, color: "#ea4335", weight: 3, fillOpacity: .1, interactive: false}).addTo(NAV.layer);
   if (NAV.route && NAV.route.coords){
     L.polyline(NAV.route.coords, {color: "#ffffff", weight: 5, opacity: .7, interactive: false}).addTo(NAV.layer);
-    L.polyline(NAV.route.coords, {color: "#1a73e8", weight: 3, opacity: .85, interactive: false}).addTo(NAV.layer);
+    const cg = NAV.route.cong, C = {moderate: "#f9ab00", heavy: "#e8710a", severe: "#d93025"};
+    if (cg && cg.length === NAV.route.coords.length - 1){
+      // Mapbox traffic: blue = clear, yellow = slow, orange = heavy, red = stopped
+      let i = 0; while (i < cg.length){ const col = C[cg[i]] || "#1a73e8"; let j = i; while (j + 1 < cg.length && (C[cg[j+1]] || "#1a73e8") === col) j++;
+        L.polyline(NAV.route.coords.slice(i, j + 2), {color: col, weight: col === "#1a73e8" ? 3 : 4, opacity: .9, interactive: false}).addTo(NAV.layer); i = j + 1; }
+    } else L.polyline(NAV.route.coords, {color: "#1a73e8", weight: 3, opacity: .85, interactive: false}).addTo(NAV.layer);
   }
 }
 map.on("dragstart", () => { if (NAV.on && NAV.follow){ NAV.follow = false; update(); } });
