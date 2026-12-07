@@ -1086,6 +1086,7 @@ async function openBulkSignin(G, arr){
 }
 async function openDrivers(tab){
   if (!ADMIN) return;
+  if (isDispLike()) return openSecDrivers();
   if (!logUrl()) return toast("Set up the completion log first (File → ⚙ Settings). Drivers are kept in that Google Sheet.", 5000);
   if (tab && tab !== DV_TAB){ DV_TAB = tab; DV_Q = ""; }
   const G = DV_TAB === "guests";
@@ -1144,7 +1145,7 @@ async function openDrivers(tab){
     };
     return draw();
   }
-  const j = await adminApi("drivers.list"); if (!$("#dvBody") || DV_TAB !== "drivers") return;
+  const j = await adminApi("drivers.list", {section: "snow"}); if (!$("#dvBody") || DV_TAB !== "drivers") return;
   if (!j || !j.ok){ $("#dvBody").innerHTML = `<p style="color:var(--danger)">${esc(apiErr(j) || "Cancelled.")}</p>`; return; }
   DRIVERS = j.drivers || []; SHEET_V = j.v || 1;
   draw = () => {
@@ -1166,6 +1167,73 @@ async function openDrivers(tab){
       SHARE_CTX = {lists: sharedLists(x.runs, x.stops), link: HOSTED, pin: x.pin, name: x.name, phone: x.phone}; openShareDialog(); });
   };
   draw();
+}
+// ---------- Drivers for Disposal / Commercial: each section has its own list (removing someone here keeps them in Snow) ----------
+async function openSecDrivers(){
+  const sec = window.__SECTION, SN = SEC_NAME[sec], d = $("#dlg");
+  $("#dlgBody").innerHTML = `<h3>👥 ${SN} drivers</h3><p>Loading…</p><footer><button class="btn" id="sdClose">Close</button></footer>`;
+  if (!d.open) d.showModal(); $("#sdClose").onclick = () => d.close();
+  const j = await adminApi("drivers.list", {section: sec}); if (!d.open) return;
+  if (!j || !j.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
+  if (j.v < 4){ $("#dlgBody").querySelector("p").innerHTML = "Separate driver lists for Snow, Disposal and Commercial need the updated Google Sheet script. Paste the new <b>Code.gs</b> and deploy a new version, then try again."; return; }
+  const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name)), others = (j.others || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const card = inner => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0">${inner}</div>`;
+  $("#dlgBody").innerHTML = `<h3>👥 ${SN} drivers</h3>
+    <p style="margin-top:0;color:#6b7385;font-size:14px">Only ${SN} uses this list. Removing someone here doesn't remove them from the other sections. Name, PIN and phone are the person's own, so editing them changes them everywhere they drive.</p>
+    <div style="max-height:52vh;overflow:auto">${drs.length ? drs.map((x, i) => card(`
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:16px">${esc(x.name)}</b>
+        <span style="font:700 15px ui-monospace,Consolas,monospace;color:#174ea6">PIN ${esc(x.pin)}</span></div>
+      ${x.phone ? `<small style="color:#6b7385;display:block">📱 ${esc(x.phone)}</small>` : ""}
+      <small style="color:#6b7385;display:block;margin-bottom:8px">Also in: ${x.sections.filter(k => k !== sec).map(k => SEC_NAME[k]).join(", ") || "—"}</small>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" data-sdedit="${i}" style="min-height:36px">✏️ Edit</button>
+        <button class="btn" data-sdsms="${i}" style="min-height:36px">📤 Text sign-in</button>
+        <button class="btn danger" data-sddel="${i}" style="min-height:36px">Remove from ${SN}</button></div>`)).join("") : `<p>No ${SN} drivers yet. Tap <b>＋ Add driver</b>.</p>`}</div>
+    <footer><button class="btn" id="sdClose">Close</button><button class="btn primary" id="sdAdd">＋ Add driver</button></footer>`;
+  $("#sdClose").onclick = () => d.close();
+  $("#sdAdd").onclick = () => editSecDriver(null, others);
+  $("#dlgBody").querySelectorAll("[data-sdedit]").forEach(b => b.onclick = () => editSecDriver(drs[+b.dataset.sdedit], others));
+  $("#dlgBody").querySelectorAll("[data-sdsms]").forEach(b => b.onclick = () => { const x = drs[+b.dataset.sdsms];
+    officeSms(b, x.phone, `Hi ${String(x.name).split(" ")[0]}, here's your East-West ${SN} sign-in.\n\nOpen: ${HOSTED}\nYour PIN: ${x.pin}`, {name: x.name}); });
+  $("#dlgBody").querySelectorAll("[data-sddel]").forEach(b => b.onclick = () => { const x = drs[+b.dataset.sddel], rest = x.sections.filter(k => k !== sec);
+    askYes("Remove " + x.name + " from " + SN + "?", rest.length ? `They stay a driver in ${rest.map(k => SEC_NAME[k]).join(" and ")} with the same PIN.` : `${SN} is the only section they're in, so their PIN (${x.pin}) stops working.`, "Remove", async () => {
+      const r = await adminApi("drivers.delete", {id: x.id, section: sec});
+      if (!r || !r.ok) toast("Couldn't remove: " + apiErr(r), 4000); else toast(x.name + " removed from " + SN);
+      openSecDrivers(); }); });
+}
+function editSecDriver(x, others){
+  const sec = window.__SECTION, SN = SEC_NAME[sec];
+  const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px";
+  const suggest = () => { const r = crypto.getRandomValues(new Uint8Array(4)); let p = ""; r.forEach(v => p += "0123456789"[v % 10]); return p; };
+  $("#dlgBody").innerHTML = `<h3>${x ? "Edit " + esc(x.name) : "＋ Add " + SN + " driver"}</h3>
+    ${!x && others.length ? `<label style="display:block;font-weight:600">Already a driver in another section?</label>
+      <div class="row" style="gap:8px;margin:4px 0 6px"><select id="sdPick" style="${fld};flex:1"><option value="">— Pick someone —</option>${others.map((o, i) => `<option value="${i}">${esc(o.name)} (${o.sections.map(k => SEC_NAME[k]).join(", ")})</option>`).join("")}</select>
+      <button class="btn primary" id="sdJoin" type="button">Add</button></div>
+      <p style="text-align:center;color:#6b7385;margin:8px 0">— or a new driver —</p>` : ""}
+    <label style="display:block;font-weight:600">Name</label>
+    <input id="sdName" value="${esc(x ? x.name : "")}" placeholder="First & last name" autocapitalize="words" style="${fld};margin:4px 0 12px">
+    <label style="display:block;font-weight:600">PIN <small style="font-weight:400;color:#6b7385">(4 numbers, their own)</small></label>
+    <div class="row" style="gap:8px;margin:4px 0 12px"><input id="sdPin" value="${esc(x ? x.pin : suggest())}" inputmode="numeric" maxlength="4" style="${fld};flex:1;font:700 20px ui-monospace,Consolas,monospace;letter-spacing:.3em">
+      <button class="btn" id="sdGen" type="button">🎲 New</button></div>
+    <label style="display:block;font-weight:600">📱 Phone</label>
+    <input id="sdPhone" type="tel" inputmode="tel" value="${esc(x && x.phone || "")}" placeholder="e.g. 416 555 0123" style="${fld};margin:4px 0 12px">
+    <p id="sdErr" style="color:var(--danger);margin:0;font-size:14px"></p>
+    <footer><button class="btn" id="sdBack">Back</button><button class="btn primary" id="sdSave">Save</button></footer>`;
+  $("#sdBack").onclick = () => openSecDrivers();
+  $("#sdGen").onclick = () => { $("#sdPin").value = suggest(); };
+  const jb = $("#sdJoin"); if (jb) jb.onclick = async () => { const o = others[+$("#sdPick").value]; if (!o) return toast("Pick someone first.");
+    jb.disabled = true; const r = await adminApi("drivers.join", {id: o.id, section: sec});
+    if (!r || !r.ok){ jb.disabled = false; return toast("Couldn't add: " + apiErr(r), 4000); }
+    toast(o.name + " added to " + SN); openSecDrivers(); };
+  $("#sdSave").onclick = async () => {
+    const name = $("#sdName").value.trim().replace(/\s+/g, " "), pin = $("#sdPin").value.replace(/\D/g, ""), phone = $("#sdPhone").value.trim();
+    if (!name) return ($("#sdErr").textContent = "Type the driver's name.");
+    if (!/^\d{4}$/.test(pin) && !(x && pin === x.pin)) return ($("#sdErr").textContent = "PINs are 4 numbers, e.g. 4821.");
+    $("#sdSave").disabled = true; $("#sdSave").textContent = "Saving…";
+    const r = await adminApi("drivers.saveBasic", {section: sec, driver: {id: x ? x.id : "", name, pin, phone}});
+    if (!r || !r.ok){ $("#sdSave").disabled = false; $("#sdSave").textContent = "Save";
+      $("#sdErr").textContent = r && r.error === "pin taken" ? "Someone else already has that PIN. Tap 🎲 New (if they're already a driver in Snow, add them from the list above instead)." : r && r.error === "bad pin format" ? "PINs are 4 numbers, e.g. 4821." : apiErr(r); return; }
+    toast(name + " saved", 3000); openSecDrivers();
+  };
 }
 // Add / edit a driver or a guest: name, PIN (drivers) or end time (guests), and which runs or single properties they see.
 function editAccess(kind, x){
@@ -1279,7 +1347,7 @@ function editAccess(kind, x){
       const expires = v === "keep" ? x.expires : v === "today" ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime()
         : v === "24h" ? now.getTime() + 864e5 : v === "3d" ? now.getTime() + 3 * 864e5 : v === "7d" ? now.getTime() + 7 * 864e5 : 0;
       j = await adminApi("guests.save", {guest: {code: x ? x.code : "", pin, name, runs, stops, runNames, keys, expires, phone}});
-    } else j = await adminApi("drivers.save", {driver: {id: x ? x.id : "", name, pin, runs, stops, runNames, keys, phone}});
+    } else j = await adminApi("drivers.save", {section: "snow", driver: {id: x ? x.id : "", name, pin, runs, stops, runNames, keys, phone}});
     if (!j || !j.ok){ $("#dvSave").disabled = false; $("#dvSave").textContent = "Save"; $("#dvErr").textContent = j && j.error === "no free guest" ? "All 100 PINs for others are in use. End one first." : j && j.error === "pin taken" ? "Someone else already has that PIN. Tap 🎲 New." : j && j.error === "bad pin format" ? "PINs are 4 numbers, e.g. 4821." : apiErr(j); return; }
     if (guest && !x){ toast(`${name} is set up: PIN ${j.code}`, 5000);
       SHARE_CTX = {lists: sharedLists(runs, stops), link: HOSTED, pin: j.code, name, phone}; DV_TAB = "guests"; return openShareDialog(); }
@@ -1297,13 +1365,26 @@ function endGuest(x){
   $("#geYes").onclick = async () => { $("#geYes").disabled = true; const j = await adminApi("guests.end", {code: x.code});
     if (!j || !j.ok) toast(apiErr(j) || "Couldn't end their access", 4000); else toast(x.name + "'s access ended"); openDrivers("guests"); };
 }
+const SEC_NAME = {snow: "Snow", disposal: "Disposal", commercial: "Commercial"};
 function deleteDriver(x){
+  const elsewhere = (x.sections || []).filter(k => k !== "snow");
+  if (elsewhere.length){
+    $("#dlgBody").innerHTML = `<h3>Remove ${esc(x.name)} from Snow?</h3>
+      <p>${esc(x.name)} loses their Snow runs. They stay a driver in <b>${elsewhere.map(k => SEC_NAME[k]).join(" and ")}</b> with the same PIN (<b>${esc(x.pin)}</b>).</p>
+      <p style="font-size:14px;color:#6b7385">Their completed stops stay in the spreadsheet.</p>
+      <footer><button class="btn" id="ddNo">Cancel</button><button class="btn danger" id="ddYes">Remove from Snow</button></footer>`;
+    $("#ddNo").onclick = () => openDrivers();
+    $("#ddYes").onclick = async () => { $("#ddYes").disabled = true; const j = await adminApi("drivers.delete", {id: x.id, section: "snow"});
+      if (!j || !j.ok){ toast(apiErr(j) || "Couldn't remove", 4000); return openDrivers(); }
+      toast(x.name + " removed from Snow"); openDrivers(); };
+    return;
+  }
   $("#dlgBody").innerHTML = `<h3>🗑 Delete ${esc(x.name)}?</h3>
     <p>${esc(x.name)}'s PIN (<b>${esc(x.pin)}</b>) stops working right away. Their phone loses access the next time the app opens or within 2 minutes.</p>
     <p style="font-size:14px;color:#6b7385">Their completed stops stay in the spreadsheet.</p>
     <footer><button class="btn" id="ddNo">Cancel</button><button class="btn danger" id="ddYes">Yes, delete</button></footer>`;
   $("#ddNo").onclick = () => openDrivers();
-  $("#ddYes").onclick = async () => { $("#ddYes").disabled = true; const j = await adminApi("drivers.delete", {id: x.id});
+  $("#ddYes").onclick = async () => { $("#ddYes").disabled = true; const j = await adminApi("drivers.delete", {id: x.id, section: "snow"});
     if (!j || !j.ok){ toast(apiErr(j) || "Couldn't delete", 4000); return openDrivers(); }
     toast(x.name + " deleted"); openDrivers(); };
 }
@@ -1968,7 +2049,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2499,7 +2580,7 @@ if (isDispLike() && ADMIN){ $("#helpersBtn").style.display = ""; $("#helpersBtn"
 async function openHelpers(pick){
   $("#dlgBody").innerHTML = `<h3>👷 Helpers</h3><p>Loading drivers…</p><footer><button class="btn" id="hpClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#hpClose").onclick = () => d.close();
-  const j = await adminApi("drivers.list"); if (!d.open) return;
+  const j = await adminApi("drivers.list", {section: window.__SECTION}); if (!d.open) return;
   if (!j || !j.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
   const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const cur = drs.find(x => x.id === pick) || null;
@@ -2544,7 +2625,7 @@ async function openHelpers(pick){
 // ---------- East-West Commercial: M-F and MP M-S routes from the commercial database; the admin gives each route to a driver ----------
 if (window.__SECTION === "commercial"){
   document.body.classList.add("commercial");
-  if (ADMIN){ $("#commAssignBtn").style.display = ""; const db = $("#driversBtn"); if (db) db.style.display = "none"; }
+  if (ADMIN) $("#commAssignBtn").style.display = "";
   const fetchComm = async () => { try {
       return ADMIN ? await apiCall({action: "commercial.list", admin: (await getAdminKeys()).pw}, 20000)
                    : await apiCall({action: "commercial.mine", pin: ACCESS.pin}, 20000); } catch(e){ return null; } };
@@ -2582,7 +2663,7 @@ if (window.__SECTION === "commercial"){
 const DISP = {sig: "", pending: null, timer: null};
 if (window.__SECTION === "disposal"){
   document.body.classList.add("disposal");
-  if (ADMIN){ $("#assignBtn").style.display = ""; const db = $("#driversBtn"); if (db) db.style.display = "none"; }
+  if (ADMIN) $("#assignBtn").style.display = "";
   const fetchDisp = async () => { try {
       return ADMIN ? await apiCall({action: "disposal.list", admin: (await getAdminKeys()).pw}, 20000)
                    : await apiCall({action: "disposal.mine", pin: ACCESS.pin}, 20000); } catch(e){ return null; } };
