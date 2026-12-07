@@ -449,7 +449,7 @@ function applyLayout(){
 }
 // Bigger buttons / high contrast: easier with gloves on and in the dark (saved on this phone)
 // both are on unless someone turns them off on this phone
-function uiPref(k){ const v = lsGet("routemaps:ui-" + k); return v === null || v === undefined ? !["ptr", "rot"].includes(k) : !!v; }   // the direction arrow and two-finger rotate start off
+function uiPref(k){ const v = lsGet("routemaps:ui-" + k); return v === null || v === undefined ? k !== "ptr" : !!v; }   // the direction arrow starts off; two-finger rotate starts on
 function applyUiPrefs(){
   const big = uiPref("big"), hc = uiPref("hc");
   document.body.classList.toggle("bigui", big); document.body.classList.toggle("hicon", hc);
@@ -2189,7 +2189,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 r";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 s";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
