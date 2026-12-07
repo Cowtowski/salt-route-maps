@@ -1509,7 +1509,8 @@ function scopeItems(places){
     t = t.replace(/^#\s*\d+\s*(Start|End)?\s*(\([^)]*\))?\s*(\(incl\.[^)]*\))?\s*/i, "");
     t = t.replace(/^-\s*/, "").replace(/^\(incl\.[^)]*\)\s*/i, "");
     t = t.split(/\s+Notes?:/i)[0];
-    const items = t.split(/;\s*/).map(x => x.trim().replace(/\.$/, "")).filter(x => x && x.length > 1 && !/^empty$/i.test(x));
+    // Experimental (2026-12-07 b): every part is its own line — split on ";" "," and "+" (not inside brackets). Old version split on ";" only.
+    const items = t.split(/\s*(?:;|\+|,(?![^()]*\)))\s*/).map(x => x.trim().replace(/^[-•.\s]+|[.\s]+$/g, "")).filter(x => x && x.length > 1 && !/^empty$/i.test(x));
     if (items.length) return items;
   }
   return [];
@@ -1922,7 +1923,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
