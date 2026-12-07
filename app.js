@@ -1542,14 +1542,14 @@ function svcSet(l, num, v){ const A = lsGet(SVC_KEY) || {}; if (v) A[tKey(l, num
 const svcClear = (l, num) => svcSet(l, num, null);
 function svcBtnHtml(l, num, pid){
   const v = svcGet(l, num);
-  if (!v) return `<button class="svcbtn" data-svc="${pid}" title="Start service"><i>▶</i>Start<br>Service</button>`;
+  if (!v) return `<button class="svcbtn" data-svc="${pid}" title="Start service"><i>⏱️</i>Start<br>Service</button>`;
   if (!v.e) return `<button class="svcbtn on" data-svc="${pid}" title="End service"><i>■</i>End<br>Service<small>from ${fmtClockT(v.s)}</small></button>`;
   return `<button class="svcbtn" data-svc="${pid}" title="Service ended"><i>✓</i>Service<br>ended<small>${fmtClockT(v.s)}–${fmtClockT(v.e)}</small></button>`;
 }
 function svcTap(l, num, p, after){
   const v = svcGet(l, num), name = (p && p.name) || "this property";
   if (!v || v.e){
-    askYes(v ? "Start service again?" : "Start service?", (v ? "This replaces the earlier start and end times at " : "Start the service time at ") + name + "?", "▶ Start Service", () => {
+    askYes(v ? "Start service again?" : "Start service?", (v ? "This replaces the earlier start and end times at " : "Start the service time at ") + name + "?", "⏱️ Start Service", () => {
       const nv = {s: Date.now()}; svcSet(l, num, nv); after && after(); toast("Service started at " + fmtClockT(nv.s));
       gpsNow().then(g => { if (!g) return; const cur = svcGet(l, num); if (cur && cur.s === nv.s){ cur.pos = {lat: +g.lat.toFixed(6), lng: +g.lng.toFixed(6)}; svcSet(l, num, cur); } });
     });
@@ -1965,7 +1965,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
