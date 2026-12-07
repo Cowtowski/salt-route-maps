@@ -2158,7 +2158,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 m";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3140,6 +3140,7 @@ function nextUndone(from){ const st = navStops(NAV.list), done = getDone(NAV.lis
   for (let i = from; i < st.length; i++) if (!done.has(st[i].num) && st[i].target) return i; return -1; }
 async function startNav(l){
   if (!navigator.geolocation){ toast("This browser can't use GPS"); return; }
+  compassStart();   // must start inside the Drive tap (iPhone asks permission for the compass)
   NAV.runt = null; runTime(l).then(r => { NAV.runt = r; }).catch(() => {});
   NAV.list = l; NAV.on = true; NAV.route = null; NAV.follow = true; NAV.spoken = {}; NAV.arrivedAt = null; NAV.topHtml = NAV.botKey = null; NAV.cache = {}; NAV.off = 0; NAV.shown = null;
   // a property the user just tapped (pin or list) is where Drive starts; otherwise the next stop not done
@@ -3260,11 +3261,46 @@ function onPos(p){
     NAV.acc = L.circle(ll, {radius: NAV.pos.acc || 20, color: "#1a73e8", weight: 1, opacity: .4, fillOpacity: .08, interactive: false}).addTo(NAV.layer);
     NAV.shown = ll; if (NAV.follow) map.setView(ll, Math.max(map.getZoom(), 17), {animate: false});
   } else glideMe(ll);
-  // which way the car is pointing (only when moving, GPS heading is noise when parked)
-  const hd = NAV.me.getElement && NAV.me.getElement() && NAV.me.getElement().querySelector(".me-head");
-  if (hd){ const moving = c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.5; hd.style.display = moving ? "block" : "none"; if (moving) hd.style.transform = `rotate(${c.heading}deg)`; }
+  pointMe();
   if (!NAV.route || NAV.route.error && Date.now() - NAV.lastFetch > 15000) fetchRoute(); else update();
 }
+// ---------- Which way the phone is pointing (the compass), shown by the arrow on the blue dot ----------
+// Android: "absolute" orientation (alpha counts anticlockwise from north). iPhone: webkitCompassHeading (needs permission).
+// Without a compass, the GPS direction of travel is used while moving.
+const COMPASS = {h: null, t: 0, on: false, raf: 0};
+function compassStart(){
+  if (COMPASS.on) return; COMPASS.on = true;
+  const scr = () => (screen.orientation && typeof screen.orientation.angle === "number") ? screen.orientation.angle : (window.orientation || 0);
+  const take = raw => { if (raw == null || isNaN(raw)) return;
+    let h = (raw + scr()) % 360; if (h < 0) h += 360;
+    if (COMPASS.h == null) COMPASS.h = h;
+    else { let d = h - COMPASS.h; if (d > 180) d -= 360; if (d < -180) d += 360; COMPASS.h = (COMPASS.h + d * .25 + 360) % 360; }   // smooth out jitter
+    COMPASS.t = Date.now();
+    if (!COMPASS.raf) COMPASS.raf = requestAnimationFrame(() => { COMPASS.raf = 0; pointMe(); }); };
+  const listen = () => {
+    if ("ondeviceorientationabsolute" in window)
+      addEventListener("deviceorientationabsolute", e => { if (e.alpha != null) take(360 - e.alpha); });
+    else addEventListener("deviceorientation", e => {
+      if (e.webkitCompassHeading != null) take(e.webkitCompassHeading);      // iPhone: already clockwise from north
+      else if (e.absolute && e.alpha != null) take(360 - e.alpha); });
+  };
+  try {
+    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === "function")
+      DeviceOrientationEvent.requestPermission().then(r => { if (r === "granted") listen(); }).catch(() => {});
+    else listen();
+  } catch(e){}
+}
+function pointMe(){
+  if (!NAV.me) return;
+  const el = NAV.me.getElement && NAV.me.getElement(), hd = el && el.querySelector(".me-head"); if (!hd) return;
+  const c = NAV.pos || {}, gps = c.heading != null && !isNaN(c.heading) && (c.speed || 0) > 1.5 ? c.heading : null;
+  const h = COMPASS.h != null && Date.now() - COMPASS.t < 5000 ? COMPASS.h : gps;
+  if (h == null){ hd.style.display = "none"; return; }
+  // the dot stays upright on screen, so turn the arrow with the map when the map has been rotated
+  const b = map.getBearing ? map.getBearing() : 0;
+  hd.style.display = "block"; hd.style.transform = `rotate(${(h + b + 360) % 360}deg)`;
+}
+map.on("rotate", () => { if (NAV.on) pointMe(); });
 // Slide the blue dot from where it was to the new reading instead of jumping; the map follows gently
 function glideMe(to){
   const from = NAV.shown || to, d = hav(from, to); NAV.shown = to;
