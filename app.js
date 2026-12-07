@@ -167,7 +167,7 @@ const bases = {"Mapbox": mbStreets, "Mapbox satellite": mbSat, "Map (Esri)": str
 L.control.layers(bases, null, {position: "topright"}).addTo(map);
 map.on("baselayerchange", e => { if (!GL.falling) lsSet(baseKey, e.name); });
 const glNight = () => { const h = new Date().getHours(); return h >= 17 || h < 7; };
-const glWantStyle = () => !GL.layer ? "" : (document.body.classList.contains("navmode") && lsGet("routemaps:navgl") !== false)
+const glWantStyle = () => !GL.layer ? "" : (document.body.classList.contains("navmode") && lsGet("routemaps:navgl") === true)
   ? "mapbox://styles/mapbox/" + (glNight() ? "navigation-night-v1" : "navigation-day-v1") : GL.layer.mbStyle;
 function glLoad(){
   if (window.mapboxgl) return Promise.resolve();
@@ -255,8 +255,8 @@ map.on("resize", () => { if (GL.layer && GL.map){ GL.map.resize(); glSync(); } }
 function glToggleBtn(){
   let b = document.getElementById("glToggle");
   if (!b){ b = document.createElement("button"); b.id = "glToggle"; b.type = "button"; document.body.appendChild(b);
-    b.onclick = () => { lsSet("routemaps:navgl", lsGet("routemaps:navgl") === false); glRestyle(); }; }
-  const drv = lsGet("routemaps:navgl") !== false;
+    b.onclick = () => { lsSet("routemaps:navgl", lsGet("routemaps:navgl") !== true); glRestyle(); }; }
+  const drv = lsGet("routemaps:navgl") === true;
   b.textContent = drv ? "🗺 Normal map" : "🧭 Driving map";
   b.style.display = GL.layer ? "" : "none";
 }
@@ -2189,7 +2189,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 s";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 t";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;

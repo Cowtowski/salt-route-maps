@@ -346,7 +346,7 @@
   .navmode main{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
   .navmode #app{grid-template-rows:1fr!important}
   .navmode .leaflet-control-zoom{margin-top:110px}
-  .navmode .leaflet-control-layers{margin-top:110px}
+  .navmode .leaflet-control-layers{margin-top:calc(var(--nth, 90px) + 90px)}
   .me{width:26px;height:26px;border-radius:50%;background:#1a73e844;display:grid;place-items:center}
   .me-dot{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 6px #0006;position:relative;z-index:1}
   .me{position:relative}
