@@ -148,11 +148,84 @@ const satLabels = L.layerGroup([
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", {maxZoom: 20, maxNativeZoom: 19}),
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {maxZoom: 20, maxNativeZoom: 19})
 ]);
-const baseKey = "routemaps:base";
-const bases = {"Map": street, "Satellite": sat, "Satellite + labels": satLabels, "OpenStreetMap": osm};
-(bases[lsGet(baseKey)] || street).addTo(map);
+// Mapbox public token, locked in Mapbox to this site's address (it only works from cowtowski.github.io/salt-route-maps)
+const MAPBOX_TOKEN = "pk.eyJ1IjoiZWFzdC13ZXN0LXNlcnZpY2UiLCJhIjoiY214ZHFiY2E1MDJhaTJ4b250azYwcWhhNyJ9.Kwkj45hngQLLJG9-mAi20A";
+let MB_OFF = false;   // set if Mapbox refuses the token (wrong site, bad token): the free servers carry on alone
+// ---------- Mapbox maps (the default): a Mapbox map is drawn under the regular map, which stays on top for pins, route lines
+// and the crew dots and still handles every touch; the Mapbox map follows it. One Mapbox "map load" per app opening.
+// Drive mode switches it to Mapbox's navigation style (day / night, live traffic on the roads). The Esri maps stay as options.
+const GL = {map: null, div: null, loading: null, layer: null, style: "", ok: false};
+const GLBase = L.Layer.extend({
+  initialize(style){ this.mbStyle = style; },
+  onAdd(){ GL.layer = this; glShow(); },
+  onRemove(){ if (GL.layer === this){ GL.layer = null; glHide(); } }
+});
+const mbStreets = new GLBase("mapbox://styles/mapbox/streets-v12"), mbSat = new GLBase("mapbox://styles/mapbox/satellite-streets-v12");
+const baseKey = "routemaps:base2";   // new key: everyone starts on the Mapbox map once
+const bases = {"Mapbox": mbStreets, "Mapbox satellite": mbSat, "Map (Esri)": street, "Satellite (Esri)": sat, "Satellite + labels (Esri)": satLabels, "OpenStreetMap": osm};
+(bases[lsGet(baseKey)] || (MAPBOX_TOKEN ? mbStreets : street)).addTo(map);
 L.control.layers(bases, null, {position: "topright"}).addTo(map);
 map.on("baselayerchange", e => lsSet(baseKey, e.name));
+const glNight = () => { const h = new Date().getHours(); return h >= 17 || h < 7; };
+const glWantStyle = () => !GL.layer ? "" : (document.body.classList.contains("navmode") && lsGet("routemaps:navgl") !== false)
+  ? "mapbox://styles/mapbox/" + (glNight() ? "navigation-night-v1" : "navigation-day-v1") : GL.layer.mbStyle;
+function glLoad(){
+  if (window.mapboxgl) return Promise.resolve();
+  if (GL.loading) return GL.loading;
+  GL.loading = new Promise((res, rej) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.css"; document.head.appendChild(css);
+    const js = document.createElement("script"); js.src = "https://api.mapbox.com/mapbox-gl-js/v3.9.4/mapbox-gl.js"; js.onload = res; js.onerror = () => { GL.loading = null; rej(new Error("load")); };
+    document.head.appendChild(js); });
+  return GL.loading;
+}
+// Mapbox can't be used (offline, old phone, token refused): fall back to the Esri map
+function glFallback(){ const l = GL.layer; if (!l) return; map.removeLayer(l); if (!map.hasLayer(street)) street.addTo(map); toast("Showing the regular map (Mapbox map unavailable right now)", 3000); }
+async function glShow(){
+  if (!MAPBOX_TOKEN || MB_OFF) return setTimeout(glFallback, 0);
+  try { await glLoad(); } catch(e){ return glFallback(); }
+  if (!GL.layer) return;
+  if (mapboxgl.supported && !mapboxgl.supported()) return glFallback();
+  mapboxgl.accessToken = MAPBOX_TOKEN;
+  const st = glWantStyle(), c = map.getCenter();
+  if (!GL.map){
+    const d = document.createElement("div"); d.id = "glMap";
+    d.style.cssText = "position:absolute;inset:0;z-index:1;pointer-events:none";
+    map.getContainer().prepend(d); GL.div = d; GL.style = st;
+    try { GL.map = new mapboxgl.Map({container: d, style: st, interactive: false, center: [c.lng, c.lat], zoom: map.getZoom() - 1,
+      bearing: map.getBearing ? -map.getBearing() : 0, fadeDuration: 0, attributionControl: true}); }
+    catch(e){ d.remove(); GL.map = null; return glFallback(); }
+    GL.map.on("load", () => { GL.ok = true; });
+    GL.map.on("error", e => { const er = e && e.error, code = er && (er.status || 0);
+      if (code === 401 || code === 403){ MB_OFF = true; glFallback(); } });
+    // nothing drawn after 10 s (no signal, blocked): use the regular map
+    setTimeout(() => { if (!GL.ok && GL.layer) glFallback(); }, 10000);
+  } else { GL.div.style.display = ""; glRestyle(); GL.map.resize(); }
+  document.body.classList.add("glbase"); glSync();
+}
+function glHide(){ if (GL.div) GL.div.style.display = "none"; document.body.classList.remove("glbase"); }
+function glRestyle(){ const st = glWantStyle(); if (GL.map && st && GL.style !== st){ GL.style = st; GL.map.setStyle(st); } glToggleBtn(); }
+function glSync(){
+  if (!GL.layer || !GL.map) return;
+  const c = map.getCenter();
+  GL.map.jumpTo({center: [c.lng, c.lat], zoom: map.getZoom() - 1, bearing: map.getBearing ? -map.getBearing() : 0});
+}
+map.on("move zoom rotate viewreset", glSync);
+map.on("zoomanim", e => { if (GL.layer && GL.map) GL.map.easeTo({center: [e.center.lng, e.center.lat], zoom: e.zoom - 1, duration: 250}); });
+map.on("resize", () => { if (GL.layer && GL.map){ GL.map.resize(); glSync(); } });
+// Drive mode: a button to switch between Mapbox's driving map and the normal map
+function glToggleBtn(){
+  let b = document.getElementById("glToggle");
+  if (!b){ b = document.createElement("button"); b.id = "glToggle"; b.type = "button"; document.body.appendChild(b);
+    b.onclick = () => { lsSet("routemaps:navgl", lsGet("routemaps:navgl") === false); glRestyle(); }; }
+  const drv = lsGet("routemaps:navgl") !== false;
+  b.textContent = drv ? "🗺 Normal map" : "🧭 Driving map";
+  b.style.display = GL.layer ? "" : "none";
+}
+// keep the Mapbox logo / credit above Drive mode's bottom card, and the switch under the top banner
+setInterval(() => { if (!document.body.classList.contains("navmode")) return;
+  const nb = $("#navBot"), nt = $("#navTop");
+  if (nb) document.body.style.setProperty("--nbh", (nb.offsetHeight + 14) + "px");
+  if (nt) document.body.style.setProperty("--nth", nt.offsetHeight + "px"); }, 1000);
 L.control.scale({imperial: false}).addTo(map);
 const layer = L.layerGroup().addTo(map);
 const markers = {};
@@ -2014,9 +2087,6 @@ async function loadProgress(){
 
 // ---------- Routing: Mapbox (live traffic) first, then the two free servers, then Google Maps ----------
 const ROUTERS = ["https://router.project-osrm.org", "https://routing.openstreetmap.de/routed-car"];
-// Mapbox public token, locked in Mapbox to this site's address (it only works from cowtowski.github.io/salt-route-maps)
-const MAPBOX_TOKEN = "pk.eyJ1IjoiZWFzdC13ZXN0LXNlcnZpY2UiLCJhIjoiY214ZHFiY2E1MDJhaTJ4b250azYwcWhhNyJ9.Kwkj45hngQLLJG9-mAi20A";
-let MB_OFF = false;   // set if Mapbox refuses the token (wrong site, bad token): the free servers carry on alone
 // Mapbox answers in the same shape as the free servers. Its live-traffic profile takes A→B routes (2 points), which is what Drive mode asks for.
 const mbUrl = path => { const m = /^\/route\/v1\/driving\/([^?]+)\?(.*)$/.exec(path); if (!m || m[1].split(";").length !== 2) return "";
   const extra = /steps=true/.test(m[2]) ? "&voice_instructions=true&banner_instructions=true&voice_units=metric&annotations=congestion" : "";
@@ -2079,7 +2149,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3068,7 +3138,7 @@ async function startNav(l){
   let i = picked >= 0 ? picked : nextUndone(0);
   if (picked >= 0){ ui.selPlace = null; toast("Starting at stop " + navStops(l)[picked].num + ", the property you selected", 3000); }
   if (i < 0){ NAV.on = false; toast("Every stop on this run is already done.", 3000); return; }
-  NAV.idx = i; document.body.classList.add("navmode"); NAV.layer.addTo(map);
+  NAV.idx = i; document.body.classList.add("navmode"); NAV.layer.addTo(map); glRestyle();
   { const st0 = navStops(l)[i]; say(`Heading to stop ${st0.num}, ${st0.target ? st0.target.name : ""}`); }
   ui.openList = l.id; render({noFit: true}); setTimeout(() => map.invalidateSize(), 60);
   navUI("Finding your location…");
@@ -3079,6 +3149,7 @@ async function startNav(l){
 }
 function stopNav(){
   try { geofenceEnd(); } catch(e){}
+  setTimeout(glRestyle, 0);   // back to the normal Mapbox map once navmode is off
   if (RELOAD_AFTER_NAV){ setTimeout(() => location.reload(), 800); }
   NAV.on = false; if (NAV.watch != null) navigator.geolocation.clearWatch(NAV.watch); NAV.watch = null;
   try { NAV.lock && NAV.lock.release(); } catch(e){} NAV.lock = null;

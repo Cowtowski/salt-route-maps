@@ -320,6 +320,11 @@
   /* ---- Drive mode ---- */
   #navTop,#navBot{display:none}
   .navmode #navTop{display:flex;position:absolute;z-index:1100;left:10px;right:10px;top:10px;gap:14px;align-items:center;background:#0b5e3b;color:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 4px 16px #0005}
+  /* Mapbox map under the regular map; switch between driving / normal map in Drive mode */
+  #glToggle{display:none !important}
+  .navmode.glbase #glToggle{display:block !important;position:absolute;z-index:1101;right:12px;top:calc(var(--nth, 90px) + 22px);background:#fff;color:#1f2430;border:1.5px solid #c4c9d4;border-radius:12px;padding:7px 10px;font:600 13px system-ui;box-shadow:0 2px 8px #0003}
+  #glMap .mapboxgl-ctrl-bottom-left{bottom:24px} #glMap .mapboxgl-ctrl-bottom-right{bottom:18px}   /* clear of the scale bar and map credit */
+  .navmode #glMap .mapboxgl-ctrl-bottom-left, .navmode #glMap .mapboxgl-ctrl-bottom-right{bottom:var(--nbh, 0px)}
   .navmode #navBot{display:block;position:absolute;z-index:1100;left:8px;right:8px;bottom:10px;background:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 4px 16px #0004;max-height:calc(100% - 140px);overflow:auto}
   .nav-arrow{font-size:38px;line-height:1;min-width:44px;text-align:center}
   .nav-dist{font-size:26px;font-weight:800;line-height:1.1}
