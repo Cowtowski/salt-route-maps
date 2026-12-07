@@ -178,7 +178,7 @@ function popupHtml(l, p, i){
   const isD = getDone(l).has(stopNum(p, i));
   const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${isD ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
   return `<div class="pop">${acts}${photo}<b>${stopNum(p, i)}. ${esc(p.name || "Untitled")}</b>${p.address ? `<small>${esc(p.address)}</small>` : ""}
-    <small>${esc(l.name)}</small>${scopeHtml(p)}${sbHtml(p)}${smChip(p)}
+    <small>${esc(l.name)}</small>${isDispLike() ? scopeHtml(p) : ""}${sbHtml(p)}${smChip(p)}
     <div class="links"><a href="#" data-edit="${p.id}">Edit</a>${dir ? `<a href="${dir}" target="_blank" rel="noopener">Directions</a><a href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a>` : ""}</div></div>`;
 }
 // Done / Photo buttons in map popups and the list (one handler, works after any re-render)
@@ -469,12 +469,12 @@ function placeCard(l,p,i,others){
       <span class="handle" title="Drag to reorder">⋮⋮</span>
       <span class="num" style="background:${l.color}">${stopNum(p, i)}</span>
       <div class="place-body" data-go="${p.id}"><b>${esc(p.name || "Untitled")}</b>${p.address?`<small>${esc(p.address)}</small>`:""}
-        ${noteOf(p) && !editing ? scopeHtml(p) : ""}${!editing ? sbHtml(p) : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
+        ${noteOf(p) && !editing && isDispLike() ? scopeHtml(p) : ""}${!editing ? sbHtml(p) : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
       <div class="place-actions">
         <div class="actcol">${driveBtn(p)}${(() => { const t0 = timerGet(l, stopNum(p, i));
           return isDone && !t0 ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
-            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>Submit<br>Work</button>`; })()}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
+            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
         <button class="icon" data-up="${p.id}" title="Move up" ${i===0?"disabled":""}>▲</button>
         <button class="icon" data-down="${p.id}" title="Move down" ${i===l.places.length-1?"disabled":""}>▼</button>
         <button class="icon" data-edit="${p.id}" title="Edit">✎</button>
@@ -1543,7 +1543,7 @@ const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.
 function timerBtnHtml(l, num, attrs){
   const t0 = timerGet(l, num);
   return t0 ? `<button ${attrs.replace(/class="([^"]*)"/, 'class="$1 run"')}>■ Stop &amp; record · <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
-            : `<button ${attrs}>▶ Submit Work</button>`;
+            : `<button ${attrs}>${isDispLike() ? "▶ Submit Work" : "▶ See Scope"}</button>`;
 }
 setInterval(() => document.querySelectorAll("[data-tclock]").forEach(e => e.textContent = fmtClock(Date.now() - +e.dataset.tclock)), 1000);
 const fmtClockT = t => new Date(t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
@@ -1676,21 +1676,44 @@ function doneForm(l, places, num, onSave){
     <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 10px">${MATERIALS.map((t, i) => cb("mat", t, i)).join("")}</div>
     <b>Comments</b>
     <textarea id="dfCom" placeholder="Anything the office should know (blocked lot, cars in the way, damage…)" style="width:100%;box-sizing:border-box;min-height:80px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px"></textarea>
-    <footer><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit">✓ Save</button></footer></form>`;
+    <footer><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit">✓ Submit</button></footer></form>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
+  // Bulk salt / salt bags / ice melt: ticking one asks how much (full keyboard); cancel or blank un-ticks it
+  const QTY = {};
+  $("#dfForm").querySelectorAll("input[name=mat]").forEach(b => { const i = +b.value; if (/Empty/i.test(MATERIALS[i])) return;
+    const lab = b.nextElementSibling;
+    b.onchange = () => { if (!b.checked){ delete QTY[i]; lab.textContent = MATERIALS[i]; return; }
+      askQty(MATERIALS[i], QTY[i] || "", q => { if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1a73e8">· ${esc(q)}</b>`; } else { b.checked = false; delete QTY[i]; lab.textContent = MATERIALS[i]; } }); };
+  });
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
   $("#dfForm").onsubmit = e => {
     e.preventDefault(); const f = $("#dfForm");
     const work = [...f.querySelectorAll("input[name=work]:checked")].map(b => items[+b.value]);
     const missed = items.filter((t, i) => !f.querySelector(`input[name=work][value="${i}"]`).checked);
-    const mats = [...f.querySelectorAll("input[name=mat]:checked")].map(b => MATERIALS[+b.value]);
+    const mats = [...f.querySelectorAll("input[name=mat]:checked")].map(b => MATERIALS[+b.value] + (QTY[+b.value] ? ": " + QTY[+b.value] : ""));
     d.close();
     const det = {work: work.join("; "), missed: missed.join("; "), materials: mats.join("; "), comment: $("#dfCom").value.trim()};
     if (t0){ const t1 = Date.now(), tp = lsGet("routemaps:timerPos") || {}, k = tKey(l, num);
       Object.assign(det, {start: t0, stop: t1, service: svcDur(t1 - t0), startPos: tp[k] || null}); delete tp[k]; lsSet("routemaps:timerPos", tp); timerClear(l, num); }
     onSave(det);
   };
+}
+// Small "How much?" box over the open form; the text field brings up the full keyboard
+function askQty(label, val, done){
+  const host = $("#dlg").open ? $("#dlg") : document.body;
+  const old = document.getElementById("qtyAsk"); if (old) old.remove();
+  const ov = document.createElement("div"); ov.id = "qtyAsk";
+  ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+  ov.innerHTML = `<form style="background:#fff;border-radius:18px;padding:16px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
+      <b style="font-size:18px">${esc(label)}</b><div style="color:#6b7385;margin:4px 0 10px">Quantity</div>
+      <input type="text" inputmode="text" autocomplete="off" enterkeyhint="done" style="width:100%;box-sizing:border-box;font-size:20px;padding:12px;border:1.5px solid #c4c9d4;border-radius:12px">
+      <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">OK</button></div></form>`;
+  host.appendChild(ov);
+  const inp = ov.querySelector("input"); inp.value = val; setTimeout(() => inp.focus(), 50);
+  const end = q => { ov.remove(); done(q); };
+  ov.querySelector("form").onsubmit = e => { e.preventDefault(); end(inp.value.trim()); };
+  ov.querySelector("button[type=button]").onclick = () => end("");
 }
 // Marks a stop done (with the form) or undoes it; cb(on) after.
 function completeStop(l, p, i, cb){
@@ -1899,7 +1922,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-05 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3048,7 +3071,7 @@ function navBottom(s, meta, extra=""){
       <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small class="nvmeta" id="nvMeta">${NAV.metaHtml}</small>
       ${(() => { if (!getDone(NAV.list).has(s.num)) return ""; const v = getDoneT(NAV.list)[s.num] || (NAV.sv && NAV.sv.get(s.num)) || {};
         return `<div style="background:#fef7e0;border:1px solid #f9e29c;color:#7a4f01;border-radius:8px;padding:6px 10px;margin-top:6px;font-weight:600">⚠ Already serviced on this run${v.t ? " at " + fmtT(v.t) : ""}${v.by ? " · " + esc(v.by) : ""}</div>`; })()}
-      ${scopeHtml(s.places[0], "nav-note")}${sbHtml(s.places[0])}</div></div>
+      ${isDispLike() ? scopeHtml(s.places[0], "nav-note") : ""}${sbHtml(s.places[0])}</div></div>
     ${extra}
     ${NAV.arrivedAt ? "" : workRows(s)}
     <div class="nav-btns">
