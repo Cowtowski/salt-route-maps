@@ -1721,12 +1721,15 @@ function doneForm(l, places, num, onSave){
     <textarea id="dfCom" placeholder="Anything the office should know (blocked lot, cars in the way, damage…)" style="width:100%;box-sizing:border-box;min-height:80px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px"></textarea>
     <footer><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit">✓ Submit</button></footer></form>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
-  // Bulk salt / salt bags / ice melt: ticking one asks how much (full keyboard); cancel or blank un-ticks it
+  // Bulk salt / salt bags / ice melt: ticking one asks how much (full keyboard); OK keeps it ticked even if blank, Cancel un-ticks it
   const QTY = {};
   $("#dfForm").querySelectorAll("input[name=mat]").forEach(b => { const i = +b.value; if (/Empty/i.test(MATERIALS[i])) return;
     const lab = b.nextElementSibling;
     b.onchange = () => { if (!b.checked){ delete QTY[i]; lab.textContent = MATERIALS[i]; return; }
-      askQty(MATERIALS[i], QTY[i] || "", q => { if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1a73e8">· ${esc(q)}</b>`; } else { b.checked = false; delete QTY[i]; lab.textContent = MATERIALS[i]; } }); };
+      askQty(MATERIALS[i], QTY[i] || "", q => {
+        if (q === null){ b.checked = false; delete QTY[i]; lab.textContent = MATERIALS[i]; return; }   // Cancel: not used
+        if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1a73e8">· ${esc(q)}</b>`; }   // OK with an amount
+        else { delete QTY[i]; lab.textContent = MATERIALS[i]; } }); };                                            // OK, left blank: still used
   });
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
@@ -1756,7 +1759,7 @@ function askQty(label, val, done){
   const inp = ov.querySelector("input"); inp.value = val; setTimeout(() => inp.focus(), 50);
   const end = q => { ov.remove(); done(q); };
   ov.querySelector("form").onsubmit = e => { e.preventDefault(); end(inp.value.trim()); };
-  ov.querySelector("button[type=button]").onclick = () => end("");
+  ov.querySelector("button[type=button]").onclick = () => end(null);
 }
 // Marks a stop done (with the form) or undoes it; cb(on) after.
 function completeStop(l, p, i, cb){
@@ -1965,7 +1968,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
