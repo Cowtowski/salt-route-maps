@@ -24,7 +24,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
-<link rel="stylesheet" href="app.css?v=2026-12-07-b">
+<link rel="stylesheet" href="app.css?v=2026-12-07-c">
 </head>
 <body>
 <div id="boot" style="position:fixed;inset:0;z-index:200000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-align:center;transition:opacity .25s">
@@ -34,7 +34,7 @@
   <style>@keyframes bootspin{to{transform:rotate(360deg)}}</style>
 </div>
 <script>window.__bootDone = function(){ var b = document.getElementById("boot"); if (!b) return; b.style.opacity = "0"; b.style.pointerEvents = "none"; setTimeout(function(){ b.remove(); }, 300); };</script>
-<script src="i18n.js?v=2026-12-07-b"></script>
+<script src="i18n.js?v=2026-12-07-c"></script>
 <div id="app">
   <header>
     <input id="mapTitle" aria-label="Map title" spellcheck="false"><span class="adminbadge edit-only">ADMIN</span>
@@ -79,7 +79,7 @@
         <button data-act="print">Print current view</button>
         <hr>
         <div id="liveNoteMenu" style="padding:6px 10px 0;font-size:11.5px;color:#6b7385;display:none">📍 Your location is shared with the office while this app is open.</div>
-        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-07 b</div>
+        <div style="padding:6px 10px 2px;font-size:11.5px;color:#999">App version 2026-12-07 c</div>
       </div>
     </div>
     <button class="btn primary edit-only" id="driversBtn">👥 Drivers</button>
@@ -110,7 +110,7 @@ window.EMBEDDED_MAP = /*DATA_START*/null/*DATA_END*/;
 /* Site map images built into this file. */
 window.EMBEDDED_SITEMAPS = /*SM_START*/null/*SM_END*/;
 </script>
-<script src="app.js?v=2026-12-07-b"></script>
-<script src="boot.js?v=2026-12-07-b"></script>
+<script src="app.js?v=2026-12-07-c"></script>
+<script src="boot.js?v=2026-12-07-c"></script>
 </body>
 </html>

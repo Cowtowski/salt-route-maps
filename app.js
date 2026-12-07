@@ -1923,7 +1923,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2087,13 +2087,17 @@ async function openDash(){
     });
   }
   pane.style.display = "flex";
-  if (DASH_CUR){ const sv = dashSaved(DASH_CUR); if (!sv || Date.now() - sv.t > 60000) loadDash(DASH_CUR); return; }
   if (!DASH_URL){
     const j = await adminApi("dash.link");
     if (!j || !j.ok){ $("#dashMsg").textContent = j && j.error === "Unknown action" ? "The dashboard needs the updated Google Sheet script. Publish the new version, then try again." : "Couldn't open the dashboard: " + apiErr(j); return; }
     DASH_URL = j.url; lsSet("routemaps:dashurl", DASH_URL);
   }
-  loadDash(DASH_URL);
+  loadDash(dashToday());   // every tap on Dashboard opens on today's date
+}
+// The dashboard's own date picker uses ?from=YYYY-MM-DD&to=YYYY-MM-DD (phone's local date)
+function dashToday(){
+  const d = new Date(), t = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  return DASH_URL + (DASH_URL.includes("?") ? "&" : "?") + "from=" + t + "&to=" + t;
 }
 // The page is fetched as text (no Google cookies, so no "unable to open the file" from being signed into several Google accounts).
 // The last few pages are kept on this phone: opening shows the saved copy at once, then swaps in fresh numbers a few seconds later.
@@ -2139,7 +2143,7 @@ async function loadDash(url){
   }
 }
 // get the dashboard ready in the background after an admin opens the app, so the first tap is instant
-if (ADMIN && DASH_URL) setTimeout(() => { if (!navigator.onLine) return; dashFetch(DASH_URL).catch(() => {}); }, 6000);
+if (ADMIN && DASH_URL) setTimeout(() => { if (!navigator.onLine) return; dashFetch(dashToday()).catch(() => {}); }, 6000);
 $("#dashBtn").onclick = openDash;
 // the dashboard asks the app to load another of its pages (dates, SALT / Disposal) inside the panel
 window.addEventListener("message", e => {
