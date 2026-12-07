@@ -180,7 +180,7 @@ function glLoad(){
 }
 // Mapbox can't be used (offline, old phone, token refused): fall back to the Esri map
 function glFallback(){ const l = GL.layer; if (!l) return; GL.falling = true; map.removeLayer(l); if (!map.hasLayer(street)) street.addTo(map); GL.falling = false;
-  toast("Showing the regular map (Mapbox map unavailable right now)", 3000); }
+  toast("Showing the regular map (Mapbox map unavailable" + (GL.lastErr ? ": " + GL.lastErr : "") + ")", 6000); }
 async function glShow(){
   if (!MAPBOX_TOKEN || GL.off) return setTimeout(glFallback, 0);
   try { await glLoad(); } catch(e){ return glFallback(); }
@@ -195,13 +195,19 @@ async function glShow(){
     d.style.cssText = "position:absolute;inset:0;z-index:1;pointer-events:none";
     map.getContainer().prepend(d); GL.div = d; GL.style = st;
     try { GL.map = new mapboxgl.Map({container: d, style: st, interactive: false, center: [c.lng, c.lat], zoom: map.getZoom() - 1,
-      bearing: map.getBearing ? -map.getBearing() : 0, fadeDuration: 0, attributionControl: true}); }
+      bearing: map.getBearing ? -map.getBearing() : 0, fadeDuration: 0, attributionControl: true, performanceMetricsCollection: false}); }
     catch(e){ d.remove(); GL.map = null; return glFallback(); }
-    GL.map.on("load", () => { GL.ok = true; });
-    GL.map.on("error", e => { const er = e && e.error, code = er && (er.status || 0);
-      if (code === 401 || code === 403){ GL.off = true; glFallback(); } });
-    // nothing drawn after 10 s (no signal, blocked): use the regular map
-    setTimeout(() => { if (!GL.ok && GL.layer) glFallback(); }, 10000);
+    // "Working" = the style arrived and at least one map tile was drawn. (Mapbox's "load" waits for every tile on screen,
+    // which never happens while Drive mode keeps the map moving, so it isn't used.)
+    GL.map.on("style.load", () => { GL.styled = true; });
+    GL.map.on("data", e => { if (e.dataType === "source" && e.tile) GL.ok = true; });
+    GL.map.on("error", e => { const er = e && e.error, code = er && (er.status || 0), url = String(er && er.url || "");
+      GL.lastErr = (code || "") + " " + (url.split("?")[0].replace(/^https:\/\/[^/]+/, "") || String(er && er.message || "").slice(0, 60));
+      // only give up if the map itself is refused (its style) or nothing has drawn yet; one bad tile or a refused
+      // traffic / usage-report request leaves the rest of the map working
+      if ((code === 401 || code === 403) && (!GL.ok || /\/styles\/v1\/[^/]+\/[^/]+$/.test(url.split("?")[0]))){ GL.off = true; glFallback(); } });
+    // nothing drawn after 15 s (no signal, blocked): use the regular map
+    setTimeout(() => { if (!GL.ok && GL.layer){ GL.lastErr = GL.lastErr || (GL.styled ? "no tiles in 15 s" : "style not loaded in 15 s"); glFallback(); } }, 15000);
   } else { GL.div.style.display = ""; glRestyle(); GL.map.resize(); }
   document.body.classList.add("glbase"); glSync();
 }
@@ -2152,7 +2158,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 m";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
