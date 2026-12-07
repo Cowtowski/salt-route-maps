@@ -468,13 +468,13 @@ function placeCard(l,p,i,others){
     <div class="place-head">
       <span class="handle" title="Drag to reorder">⋮⋮</span>
       <span class="num" style="background:${l.color}">${stopNum(p, i)}</span>
-      <div class="place-body" data-go="${p.id}"><b>${esc(p.name || "Untitled")}</b>${p.address?`<small>${esc(p.address)}</small>`:""}
+      <div class="place-body" data-go="${p.id}"><b>${esc(p.name || "Untitled")}</b>${p.address && editing ? `<small>${esc(p.address)}</small>` : ""}
         ${noteOf(p) && !editing && isDispLike() ? scopeHtml(p) : ""}${!editing ? sbHtml(p) : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
       <div class="place-actions">
         <div class="actcol">${driveBtn(p)}${(() => { const t0 = timerGet(l, stopNum(p, i));
           return isDone && !t0 ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
-            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
+            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() && !isDone ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
         <button class="icon" data-up="${p.id}" title="Move up" ${i===0?"disabled":""}>▲</button>
         <button class="icon" data-down="${p.id}" title="Move down" ${i===l.places.length-1?"disabled":""}>▼</button>
         <button class="icon" data-edit="${p.id}" title="Edit">✎</button>
@@ -548,6 +548,7 @@ function bindDetailView(l){
     const num = stopNum(f.place, f.index);
     if (!noSvcTimer() && !getDone(f.list).has(num) && !timerGet(f.list, num)){ timerStart(f.list, num); renderSide(); toast("⏱ Service started at stop " + num); return; }
     completeStop(f.list, f.place, f.index, on => { renderSide(); toast(on ? "Stop " + num + " done ✓" : "Marked not done"); }); });
+  side.querySelectorAll("[data-svc]").forEach(el => el.onclick = ev => { ev.stopPropagation(); const f = findPlace(el.dataset.svc); if (f) svcTap(f.list, stopNum(f.place, f.index), f.place, renderSide); });
   side.querySelectorAll("[data-up]").forEach(el => el.onclick = () => move(el.dataset.up, -1));
   side.querySelectorAll("[data-down]").forEach(el => el.onclick = () => move(el.dataset.down, 1));
   side.querySelectorAll("[data-form]").forEach(f => {
@@ -1452,6 +1453,8 @@ function gpsNow(){
   });
 }
 async function logEvent(event, l, p, num, photo, extra = {}){
+  if (event === "done" && !extra.start && l){ const mv = svcGet(l, num);   // the driver's own Start / End Service comes first
+    if (mv){ const t1 = mv.e || extra.t || Date.now(); extra = {...extra, start: mv.s, stop: t1, service: svcDur(t1 - mv.s), startPos: mv.pos || null}; svcClear(l, num); arrivalClear(l, num); } }
   if (event === "done" && !extra.start && l){ const ar = arrivalFor(l, num);
     if (ar){ const t1 = extra.t || Date.now(); extra = {...extra, start: ar.t, stop: t1, service: svcDur(t1 - ar.t), startPos: {lat: ar.lat, lng: ar.lng}}; arrivalClear(l, num); } }
   if (!logUrl()) return;
@@ -1531,6 +1534,45 @@ function noteNear(pos){
     else if (a && d > ARR_OUT && now - a.last > 3 * 60000){ delete A[k]; changed = true; } }));
   Object.keys(A).forEach(k => { if (now - A[k].last > 6 * 3600000){ delete A[k]; changed = true; } });
   if (changed) lsSet(ARR_KEY, A);
+}
+// ---------- Start / End Service (orange button under See Scope): both ask first; the times go with the submitted work ----------
+const SVC_KEY = "routemaps:svcman";
+const svcGet = (l, num) => { const v = (lsGet(SVC_KEY) || {})[tKey(l, num)]; return v && Date.now() - v.s < 12 * 3600000 ? v : null; };
+function svcSet(l, num, v){ const A = lsGet(SVC_KEY) || {}; if (v) A[tKey(l, num)] = v; else delete A[tKey(l, num)]; lsSet(SVC_KEY, A); }
+const svcClear = (l, num) => svcSet(l, num, null);
+function svcBtnHtml(l, num, pid){
+  const v = svcGet(l, num);
+  if (!v) return `<button class="svcbtn" data-svc="${pid}" title="Start service"><i>▶</i>Start<br>Service</button>`;
+  if (!v.e) return `<button class="svcbtn on" data-svc="${pid}" title="End service"><i>■</i>End<br>Service<small>from ${fmtClockT(v.s)}</small></button>`;
+  return `<button class="svcbtn" data-svc="${pid}" title="Service ended"><i>✓</i>Service<br>ended<small>${fmtClockT(v.s)}–${fmtClockT(v.e)}</small></button>`;
+}
+function svcTap(l, num, p, after){
+  const v = svcGet(l, num), name = (p && p.name) || "this property";
+  if (!v || v.e){
+    askYes(v ? "Start service again?" : "Start service?", (v ? "This replaces the earlier start and end times at " : "Start the service time at ") + name + "?", "▶ Start Service", () => {
+      const nv = {s: Date.now()}; svcSet(l, num, nv); after && after(); toast("Service started at " + fmtClockT(nv.s));
+      gpsNow().then(g => { if (!g) return; const cur = svcGet(l, num); if (cur && cur.s === nv.s){ cur.pos = {lat: +g.lat.toFixed(6), lng: +g.lng.toFixed(6)}; svcSet(l, num, cur); } });
+    });
+  } else {
+    askYes("End service?", "End the service at " + name + "? Started " + fmtClockT(v.s) + ".", "■ End Service", () => {
+      v.e = Date.now(); svcSet(l, num, v); after && after(); toast("Service ended · " + svcDur(v.e - v.s));
+    });
+  }
+}
+// Big yes / no box (easier to hit with gloves than the phone's own confirm)
+function askYes(title, msg, yes, onYes){
+  const host = $("#dlg").open ? $("#dlg") : document.body;
+  const old = document.getElementById("yesAsk"); if (old) old.remove();
+  const ov = document.createElement("div"); ov.id = "yesAsk";
+  ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+  ov.innerHTML = `<div style="background:#fff;border-radius:18px;padding:18px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
+      <b style="font-size:20px">${esc(title)}</b><p style="margin:8px 0 14px;font-size:16px;color:#3c4352">${esc(msg)}</p>
+      <div style="display:flex;gap:10px"><button type="button" class="btn" data-n style="flex:1;min-height:52px;font-size:17px">Cancel</button>
+      <button type="button" class="btn" data-y style="flex:1;min-height:52px;font-size:17px;background:#e8710a;border-color:#e8710a;color:#fff;font-weight:700">${esc(yes)}</button></div></div>`;
+  host.appendChild(ov);
+  ov.querySelector("[data-n]").onclick = () => ov.remove();
+  ov.querySelector("[data-y]").onclick = () => { ov.remove(); onYes(); };
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
 }
 function arrivalFor(l, num){ const a = (lsGet(ARR_KEY) || {})[tKey(l, num)]; return a && Date.now() - a.t < 4 * 3600000 ? a : null; }
 function arrivalClear(l, num){ const A = lsGet(ARR_KEY) || {}; delete A[tKey(l, num)]; lsSet(ARR_KEY, A); }
@@ -1923,7 +1965,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-07 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;

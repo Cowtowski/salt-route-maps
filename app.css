@@ -179,6 +179,11 @@
   body:not(.viewonly) #refillBtn{display:none!important}   /* admins don't log salt refills */
   .donebtn.run{background:#d93025;border-color:#d93025;color:#fff;font-variant-numeric:tabular-nums}
   .actcol{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+  .svcbtn{border:1.5px solid #e8710a;color:#c25a00;background:#fff;border-radius:10px;min-width:44px;min-height:40px;padding:3px 5px;font-size:10.5px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+  .svcbtn i{font-style:normal;font-size:17px}
+  .svcbtn.on{background:#e8710a;color:#fff}
+  .svcbtn small{font-weight:600;font-size:10px;opacity:.9;margin-top:1px}
+  body.bigui .svcbtn{min-width:76px;min-height:64px;font-size:15px}
   .drivebtn{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;border:1.5px solid #1a73e8;background:#1a73e8;color:#fff!important;border-radius:10px;min-width:44px;min-height:40px;padding:3px 4px;font:700 11px system-ui,sans-serif;text-decoration:none!important;cursor:pointer;white-space:nowrap}
   .drivebtn i{font-style:normal;font-size:17px}
   .pop-acts .drivebtn{flex:1 1 100%;flex-direction:row;gap:6px;min-height:42px;font-size:15px;background:#1a73e8!important;border-color:#1a73e8!important;color:#fff!important}
