@@ -99,6 +99,22 @@
   const btn = 'width:100%;font-size:18px;padding:12px;border:0;border-radius:10px;background:#1a73e8;color:#fff;font-weight:600;margin-top:12px;cursor:pointer';
   const card = inner => `<div style="background:#fff;border-radius:16px;padding:26px 22px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.18);text-align:center">${inner}</div>`;
   const brand = `<img src="icon-192.png" alt="" style="width:64px;height:64px;border-radius:14px"><h2 style="margin:8px 0 4px;font-size:22px">East-West Services</h2>`;
+  // ---------- "Add to Home Screen" under the sign-in button: one tap on Android, a short how-to on iPhone ----------
+  const isStandalone = () => window.__installed || (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  const installBtn = () => isStandalone() ? "" : `<button type="button" id="ulInstall" style="display:block;width:100%;margin-top:12px;padding:12px;border-radius:12px;border:1.5px solid #1a73e8;background:#fff;color:#1a73e8;font:600 17px system-ui;cursor:pointer">📲 Add to Home Screen</button><div id="ulInstallHelp" style="display:none;text-align:left;margin-top:10px;padding:12px;border-radius:12px;background:#e8f0fe;color:#1f2430;font-size:15px;line-height:1.45"></div>`;
+  function wireInstall(){
+    const b = box.querySelector("#ulInstall"), help = box.querySelector("#ulInstallHelp"); if (!b) return;
+    b.onclick = async () => {
+      const ev = window.__installEvt;
+      if (ev){ try { ev.prompt(); const r = await ev.userChoice; if (r && r.outcome === "accepted"){ window.__installEvt = null; b.textContent = "✓ Added to your home screen"; b.disabled = true; help.style.display = "none"; return; } } catch(e){} }
+      const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), chromeIos = /CriOS/.test(ua);
+      help.innerHTML = ios
+        ? (chromeIos ? "<b>On iPhone (Chrome):</b><br>1. Tap the <b>Share</b> button <b>⬆</b> at the top right.<br>2. Tap <b>Add to Home Screen</b>.<br>3. Tap <b>Add</b>."
+                     : "<b>On iPhone (Safari):</b><br>1. Tap the <b>Share</b> button <b>⬆</b> at the bottom of the screen.<br>2. Scroll down and tap <b>Add to Home Screen</b>.<br>3. Tap <b>Add</b>.")
+        : "<b>On Android:</b><br>1. Tap the <b>⋮</b> menu at the top right of the browser.<br>2. Tap <b>Add to Home screen</b> (or <b>Install app</b>).<br>3. Tap <b>Add</b> / <b>Install</b>.";
+      help.style.display = "block";
+    };
+  }
   const langLink = () => `<a href="#" id="ulLang" style="display:inline-block;margin-top:14px;color:#5f6368;font-size:15px;text-decoration:none">${window.__LANG === "es" ? "English" : "Español " + window.__flagMX}</a>`;
   const wireLang = () => { const ll = box.querySelector("#ulLang"); if (ll) ll.onclick = e => { e.preventDefault(); window.__setLang(window.__LANG === "es" ? "en" : "es"); }; };
 
@@ -112,8 +128,8 @@
       ${sec("disposal", "🚛", "East-West Disposal", "Today's sales orders", true)}
       ${sec("commercial", "🗑️", "East-West Commercial", "Garbage routes · M-F and MP M-S", true)}
       ${sec("services", "🧰", "East-West Services", "Coming soon", false)}
-      <p id="secMsg" style="color:#5f6368;min-height:22px;margin:12px 0 0;font-size:14px"></p>${langLink()}`);
-    wireLang();
+      <p id="secMsg" style="color:#5f6368;min-height:22px;margin:12px 0 0;font-size:14px"></p>${installBtn()}${langLink()}`);
+    wireLang(); wireInstall();
     box.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => {
       if (b.dataset.sec === "snow"){ box.remove(); run(); return; }
       if (b.dataset.sec === "disposal") return openDisposal(b);
@@ -191,8 +207,8 @@
   function screen(){
     box.innerHTML = card(`${brand}<p style="margin:0 0 14px;color:#5f6368">Enter your passcode.</p>
         <form id="ulForm"><input id="ulPin" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Your passcode" style="${field};text-align:center;font-size:24px">
-        <button style="${btn}">Sign In</button><p id="ulErr" style="color:#d93025;min-height:22px;margin:10px 0 0"></p></form>${langLink()}`);
-    wireLang();
+        <button style="${btn}">Sign In</button><p id="ulErr" style="color:#d93025;min-height:22px;margin:10px 0 0"></p></form>${installBtn()}${langLink()}`);
+    wireLang(); wireInstall();
     const f = box.querySelector("#ulForm"), inp = f.querySelector("input"), err = f.querySelector("#ulErr"), go = f.querySelector("button"); inp.focus();
     f.onsubmit = async e => {
       e.preventDefault(); err.textContent = ""; const raw = inp.value.trim(); if (!raw) return inp.focus();
