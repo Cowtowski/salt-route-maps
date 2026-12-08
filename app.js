@@ -373,7 +373,7 @@ function renderMap(){
       pts.push([p.lat, p.lng]);
       const editable = ui.openList === l.id;
       const m = L.marker([p.lat, p.lng], {icon: pinIcon(l.color, stopNum(p, i), dim), draggable: editable && ADMIN, zIndexOffset: dim ? 0 : 1000})
-        .bindPopup(() => popupHtml(l, p, i), {minWidth: 260, maxWidth: 320, maxHeight: Math.max(220, map.getSize().y - 40), autoPanPadding: [10, 10]});
+        .bindPopup(() => popupHtml(l, p, i), {minWidth: 260, maxWidth: 320, autoPan: false, className: "placepop"});
       m.on("click", () => { ui.selPlace = p.id; if (ui.openList !== l.id){ ui.openList = l.id; render({keepMap:false, noFit:true}); setTimeout(() => markers[p.id] && markers[p.id].openPopup(), 50);} else renderSide(); scrollToPlace(p.id); });
       m.on("dragend", e => { const ll = e.target.getLatLng(); commit(() => { p.lat = +ll.lat.toFixed(6); p.lng = +ll.lng.toFixed(6); }, {noFit: true}); toast("Pin moved"); });
       m.addTo(layer); markers[p.id] = m;
@@ -381,13 +381,30 @@ function renderMap(){
     if (S.showLines && pts.length > 1) L.polyline(pts, {color: l.color, weight: 3, opacity: dim ? .35 : .8, dashArray: "6 6"}).addTo(layer);
   });
 }
+// A property pop-up opens in the middle of the map and always fits: it gets the map's height minus a margin (scrolling
+// inside if it's longer), the map buttons hide while it's open, and the map moves so the whole pop-up is in view.
+function fitPopup(pp){
+  const el = pp.getElement(), ll = pp.getLatLng(); if (!el || !ll || !map.hasLayer(pp)) return;
+  const sz = map.getSize(), tip = 20, room = Math.max(160, sz.y - 24 - tip);   // tip = the little pointer under the pop-up
+  const body = el.querySelector(".leaflet-popup-content");
+  if (body){ body.style.maxHeight = (room - 16) + "px"; body.style.overflowY = "auto";
+    const over = el.offsetHeight - (sz.y - 16 - tip); if (over > 0) body.style.maxHeight = Math.max(120, room - 16 - over) + "px"; }   // allow for the pop-up's own frame
+  // measure where the pop-up really is on screen and move the map so its middle is the map's middle
+  const r = el.getBoundingClientRect(), m = map.getContainer().getBoundingClientRect();
+  const dx = (r.left + r.right) / 2 - (m.left + m.right) / 2, dy = (r.top + r.bottom) / 2 - (m.top + m.bottom) / 2;
+  if (Math.abs(dx) > 2 || Math.abs(dy) > 2) map.panBy([dx, dy], {animate: true, duration: .3});
+}
 map.on("popupopen", e => {
+  if (e.popup.options.className === "placepop"){ document.body.classList.add("popopen");
+    fitPopup(e.popup); setTimeout(() => fitPopup(e.popup), 350);   // again once photos / Street View have taken their space
+    const imgs = e.popup.getElement().querySelectorAll("img"); imgs.forEach(im => im.addEventListener("load", () => fitPopup(e.popup), {once: true})); }
   bindPhoto(e.popup.getElement());
   L.DomEvent.disableClickPropagation(e.popup.getElement());
   const a = e.popup.getElement().querySelector("[data-edit]");
   if (a) a.addEventListener("click", ev => { ev.preventDefault(); const f = findPlace(a.dataset.edit); if (!f) return;
     ui.openList = f.list.id; ui.selPlace = ui.editPlace = f.place.id; map.closePopup(); render({noFit: true}); scrollToPlace(f.place.id); });
 });
+map.on("popupclose", () => document.body.classList.remove("popopen"));
 function fitList(l){
   const pts = l.places.filter(hasLoc).map(p => [p.lat, p.lng]);
   if (pts.length === 1) map.setView(pts[0], Math.max(map.getZoom(), 16));
@@ -587,9 +604,6 @@ function placeCard(l,p,i,others){
           return isDone && !t0 ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
             : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() && !isDone ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
-        <button class="icon" data-up="${p.id}" title="Move up" ${i===0?"disabled":""}>▲</button>
-        <button class="icon" data-down="${p.id}" title="Move down" ${i===l.places.length-1?"disabled":""}>▼</button>
-        <button class="icon" data-edit="${p.id}" title="Edit">✎</button>
       </div>
     </div>
     ${editing ? `<form class="edit" data-form="${p.id}">
@@ -1695,7 +1709,7 @@ function markDone(l, p, i, on, det){
   return on;
 }
 // ---------- Completion form: scope of work, materials, comments ----------
-const MATERIALS = ["Bulk Salt Used", "Salt Bags Used", "Ice Melt Bags Used", "Salt Box Empty/Needs Re-fill"];
+const MATERIALS = ["Bulk Salt Used", "Salt Bags Used", "Ice Melt Bags Used", "Salt Box Empty/Needs Re-fill", "Re-filled Salt Box"];
 // "#4 - Driveway; Parking; Walkways Notes: Salt Required" -> ["Driveway", "Parking", "Walkways"]
 function scopeItems(places){
   for (const p of places){
@@ -1916,7 +1930,7 @@ function doneForm(l, places, num, onSave){
   const d = $("#dlg"); if (!d.open) d.showModal();
   // Bulk salt / salt bags / ice melt: ticking one asks how much (full keyboard); OK keeps it ticked even if blank, Cancel un-ticks it
   const QTY = {};
-  $("#dfForm").querySelectorAll("input[name=mat]").forEach(b => { const i = +b.value; if (/Empty/i.test(MATERIALS[i])) return;
+  $("#dfForm").querySelectorAll("input[name=mat]").forEach(b => { const i = +b.value; if (/Empty|Re-filled/i.test(MATERIALS[i])) return;   // salt box items are just ticks, no quantity
     const lab = b.nextElementSibling;
     b.onchange = () => { if (!b.checked){ delete QTY[i]; lab.textContent = MATERIALS[i]; return; }
       askQty(MATERIALS[i], QTY[i] || "", q => {
@@ -2189,7 +2203,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-07 t";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-08 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;

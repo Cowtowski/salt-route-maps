@@ -113,6 +113,8 @@
   .pin span{transform:rotate(45deg);color:#fff;font-weight:700;font-size:11px;font-family:system-ui,sans-serif}
   .pin.dim{opacity:.55}
   .leaflet-popup-content{margin:10px 12px;font:13px/1.4 system-ui,sans-serif}
+  /* while a property pop-up is open the map buttons step aside so nothing covers it */
+  body.popopen .leaflet-top, body.popopen #glToggle{visibility:hidden}
   .pop b{display:block;font-size:14px}.pop small{color:#666;display:block}.pop .note{white-space:pre-wrap;margin-top:4px}
   .smchip{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 12px;border-radius:999px;background:#fff4e5;border:1px solid #f5c47a;color:#8a4b00;font-size:14px;font-weight:600;text-decoration:none}
   .smchip:hover{background:#ffe8c7}
