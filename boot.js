@@ -101,7 +101,7 @@
   const brand = `<img src="icon-192.png" alt="" style="width:64px;height:64px;border-radius:14px"><h2 style="margin:8px 0 4px;font-size:22px">East-West Services</h2>`;
   // ---------- "Add to Home Screen" under the sign-in button: one tap on Android, a short how-to on iPhone ----------
   const isStandalone = () => window.__installed || (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
-  const installBtn = () => isStandalone() ? "" : `<button type="button" id="ulInstall" style="display:block;width:100%;margin-top:12px;padding:12px;border-radius:12px;border:1.5px solid #1a73e8;background:#fff;color:#1a73e8;font:600 17px system-ui;cursor:pointer">📲 Add to Home Screen</button><div id="ulInstallHelp" style="display:none;text-align:left;margin-top:10px;padding:12px;border-radius:12px;background:#e8f0fe;color:#1f2430;font-size:15px;line-height:1.45"></div>`;
+  const installBtn = () => isStandalone() ? "" : `<button type="button" id="ulInstall" style="display:block;width:100%;margin-top:12px;padding:12px;border-radius:12px;border:1.5px solid #d93025;background:#d93025;color:#fff;font:600 17px system-ui;cursor:pointer">📲 Add to Home Screen</button><div id="ulInstallHelp" style="display:none;text-align:left;margin-top:10px;padding:12px;border-radius:12px;background:#e8f0fe;color:#1f2430;font-size:15px;line-height:1.45"></div>`;
   function wireInstall(){
     const b = box.querySelector("#ulInstall"), help = box.querySelector("#ulInstallHelp"); if (!b) return;
     b.onclick = async () => {
@@ -207,7 +207,7 @@
   function screen(){
     box.innerHTML = card(`${brand}<p style="margin:0 0 14px;color:#5f6368">Enter your passcode.</p>
         <form id="ulForm"><input id="ulPin" type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Your passcode" style="${field};text-align:center;font-size:24px">
-        <button style="${btn}">Sign In</button><p id="ulErr" style="color:#d93025;min-height:22px;margin:10px 0 0"></p></form>${installBtn()}${langLink()}`);
+        <button style="${btn}">Sign In</button>${installBtn()}<p id="ulErr" style="color:#d93025;min-height:22px;margin:10px 0 0"></p></form>${langLink()}`);
     wireLang(); wireInstall();
     const f = box.querySelector("#ulForm"), inp = f.querySelector("input"), err = f.querySelector("#ulErr"), go = f.querySelector("button"); inp.focus();
     f.onsubmit = async e => {
