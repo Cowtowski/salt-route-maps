@@ -1828,11 +1828,17 @@ const wdNorm = t => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
 const wdCut = () => Math.max(Date.now() - stormHours() * 3600e3, lsGet("routemaps:stormReset") || 0);
 // Kept per property (run + stop # + property name): two addresses that share a stop number stay separate
 const wdK = (run, stop, name) => run + "|" + stop + "|" + wdNorm(name);
+// Every "done" and every "reservice" (reset) in time order: a reset puts items back on the list until someone does them again
 function wdBuild(){
-  const m = {}, cut = wdCut(), add = (run, stop, name, work, t) => { if (!work || t < cut) return; const k = wdK(run, stop, name), e = m[k] = m[k] || {};
-    String(work).split(";").map(x => x.trim()).filter(Boolean).forEach(it => { e[wdNorm(it)] = 1; }); };
-  Object.keys(WD.raw).forEach(run => (WD.raw[run] || []).forEach(x => add(run, x.s, x.n || "", x.w, x.t)));
-  (lsGet("routemaps:wdLocal") || []).forEach(r => add(r.run, r.stop, r.name || "", r.work, r.t));   // this phone's own submits show straight away
+  const m = {}, cut = wdCut(), ev = [];
+  Object.keys(WD.raw).forEach(run => (WD.raw[run] || []).forEach(x => ev.push({run, s: x.s, n: x.n || "", w: x.w, r: x.r, t: x.t})));
+  (lsGet("routemaps:wdLocal") || []).forEach(x => ev.push({run: x.run, s: x.stop, n: x.name || "", w: x.work, r: x.reset, t: x.t}));   // this phone's own, straight away
+  ev.filter(x => x.t >= cut).sort((a, b) => a.t - b.t).forEach(x => {
+    const k = wdK(x.run, x.s, x.n), e = m[k] = m[k] || {};
+    if (x.r){ if (x.r === "*") Object.keys(e).forEach(i => delete e[i]); else String(x.r).split(";").map(wdNorm).filter(Boolean).forEach(i => delete e[i]); }
+    else String(x.w || "").split(";").map(y => y.trim()).filter(Boolean).forEach(it => { e[wdNorm(it)] = 1; });
+  });
+  Object.keys(m).forEach(k => { if (!Object.keys(m[k]).length) delete m[k]; });
   return m;
 }
 function wdApply(){
@@ -1852,11 +1858,55 @@ async function wdPoll(){
   } finally { WD.busy = false; }
 }
 // Quick share of finished items (no photo, no log row): retried a few times so it reaches the office even on weak signal
-async function wdSend(l, num, parts, wid, tries = 0){
+async function wdSend(l, num, parts, wid, tries = 0, t0 = Date.now()){
   if (!parts.length || !logUrl()) return;
-  let j = null; try { j = await apiCall({action: "work.add", key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined, run: l.name, stop: String(num), parts, wid, t: Date.now()}, 12000); } catch(e){}
-  if ((!j || !j.ok) && tries < 4) setTimeout(() => wdSend(l, num, parts, wid, tries + 1), 4000 * (tries + 1));
+  let j = null; try { j = await apiCall({action: "work.add", key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined, run: l.name, stop: String(num), parts, wid, t: t0}, 12000); } catch(e){}
+  if ((!j || !j.ok) && tries < 4) setTimeout(() => wdSend(l, num, parts, wid, tries + 1, t0), 4000 * (tries + 1));
 }
+// Reservice: put done items back on the list (for this phone now, for everyone through the office)
+function wdReset(l, num, parts){
+  if (!parts.length) return; const wid = uid() + uid(), t = Date.now();
+  const a = (lsGet("routemaps:wdLocal") || []).filter(r => Date.now() - r.t < 48 * 3600e3);
+  parts.forEach(x => a.push({run: l.name, stop: String(num), name: x.n, reset: x.r, t})); lsSet("routemaps:wdLocal", a);
+  wdSend(l, num, parts, wid, 0, t); wdApply();
+  if (!l.places.filter((q, k) => String(stopNum(q, k)) === String(num)).some(q => Object.keys(wdState(l, num, q.name)).length)){   // nothing left done: not done any more
+    const d = getDone(l); if (d.has(String(num)) || d.has(num)){ d.delete(String(num)); d.delete(num); setDone(l, d); renderSide(); } }
+}
+// "Would you like to reservice this property?": pick what needs doing again (the tapped item, or everything done)
+function reservicePrompt(l, num, places, pre, after){
+  const rows = []; places.forEach(q => { const st = wdState(l, num, q.name); scopeItems([q]).forEach(t => { if (st[wdNorm(t)]) rows.push({q, t}); }); });
+  if (!rows.length) return toast("Nothing has been done here yet");
+  const host = $("#dlg").open ? $("#dlg") : document.body;
+  const old = document.getElementById("resAsk"); if (old) old.remove();
+  const ov = document.createElement("div"); ov.id = "resAsk";
+  ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+  const multi = places.length > 1;
+  ov.innerHTML = `<form class="resbox" style="background:#fff;color:#1f2430;border-radius:18px;padding:16px;width:min(440px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
+      <b style="font-size:18px">↻ Would you like to reservice this property?</b>
+      <div style="color:#6b7385;margin:4px 0 10px">Ticked items go back on the "Not done yet" list for every driver.</div>
+      <div style="display:flex;justify-content:flex-end"><a href="#" id="resAll">Select all</a></div>
+      <div style="max-height:40vh;overflow:auto">${rows.map((r, i) => `<label style="display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid #f0f2f5">
+        <input type="checkbox" value="${i}" ${pre == null || wdNorm(pre) === wdNorm(r.t) ? "checked" : ""} style="width:22px;height:22px;flex:none"><span>${esc(r.t)}${multi ? ` <small style="color:#6b7385">· ${esc(r.q.name)}</small>` : ""}</span></label>`).join("")}</div>
+      <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">↻ Reservice</button></div></form>`;
+  host.appendChild(ov);
+  const bs = () => [...ov.querySelectorAll("input[type=checkbox]")];
+  ov.querySelector("#resAll").onclick = e => { e.preventDefault(); const on = bs().some(b => !b.checked); bs().forEach(b => b.checked = on); };
+  ov.querySelector("button[type=button]").onclick = () => ov.remove();
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  ov.querySelector("form").onsubmit = e => { e.preventDefault();
+    const picked = bs().filter(b => b.checked).map(b => rows[+b.value]); if (!picked.length) return ov.remove();
+    const parts = places.map(q => ({n: q.name || "", r: picked.filter(r => r.q === q).map(r => r.t).join("; ")})).filter(x => x.r);
+    ov.remove(); wdReset(l, num, parts); toast("↻ Back on the list: " + picked.map(r => r.t).join(", ")); if (after) after();
+  };
+}
+document.addEventListener("click", ev => {
+  const a = ev.target.closest && ev.target.closest("[data-wdres]"); if (!a) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const l = S.lists.find(x => x.name === a.dataset.wdrun) || (findPlace(a.dataset.wdres) || {}).list; if (!l) return;
+  const num = a.dataset.wdnum, places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num));
+  const one = places.filter(q => q.id === a.dataset.wdres);
+  reservicePrompt(l, num, one.length ? one : places, null);
+}, true);
 function wdLocalAdd(l, num, parts){
   if (!parts || !parts.length) return; const a = (lsGet("routemaps:wdLocal") || []).filter(r => Date.now() - r.t < 48 * 3600e3);
   parts.forEach(x => a.push({run: l.name, stop: String(num), name: x.n, work: x.w, t: Date.now()})); lsSet("routemaps:wdLocal", a); wdApply();
@@ -1869,7 +1919,7 @@ function wdHtml(l, num, p){
   const st = wdState(l, num, p.name), left = items.filter(t => !st[wdNorm(t)]).length;
   if (left === items.length) return "";   // nothing done yet: no checklist
   // only what's still left, to keep the card short
-  return `<div class="wchk"><div class="wchk-h">${left ? `⏳ Not done yet (${left} of ${items.length})` : "✓ All work done"}</div>`
+  return `<div class="wchk"><div class="wchk-h">${left ? `⏳ Not done yet (${left} of ${items.length})` : "✓ All work done"}<a href="#" class="wres" data-wdres="${esc(p.id)}" data-wdrun="${esc(l.name)}" data-wdnum="${esc(num)}">↻ Reservice</a></div>`
     + items.filter(t => !st[wdNorm(t)]).map(t => `<div class="wci">☐ ${esc(t)}</div>`).join("") + `</div>`;
 }
 setTimeout(wdPoll, 1500);
@@ -2111,9 +2161,13 @@ function doneForm(l, places, num, onSave){
         else { delete QTY[i]; lab.textContent = MATERIALS[i]; } }); };                                            // OK, left blank: still used
   });
   // Work already done this storm: ticked, greyed out and locked so nobody records it twice
-  const lockDone = () => { const db = doneBy(); $("#dfForm").querySelectorAll("input[name=work]").forEach(b => { const v = db[+b.value]; if (!v) return;
-      b.checked = true; b.disabled = true; const lab = b.closest("label"); lab.classList.add("dfdone"); lab.style.cursor = "default";
-      const sp = b.nextElementSibling; if (!sp.querySelector("small")) sp.insertAdjacentHTML("beforeend", ` <small>· already done</small>`); }); };
+  // Tapping a greyed item asks "Would you like to reservice this property?" (it snowed again, sidewalk needs a second pass…)
+  const lockDone = () => { const db = doneBy(); $("#dfForm").querySelectorAll("input[name=work]").forEach(b => { const v = db[+b.value], lab = b.closest("label"), sp = b.nextElementSibling;
+      if (!v){ if (lab.classList.contains("dfdone")){ b.checked = false; b.disabled = false; lab.classList.remove("dfdone"); lab.style.cursor = "pointer"; lab.onclick = null;
+          const sm = sp.querySelector("small"); if (sm) sm.remove(); } return; }
+      b.checked = true; b.disabled = true; lab.classList.add("dfdone"); lab.style.cursor = "pointer";
+      if (!sp.querySelector("small")) sp.insertAdjacentHTML("beforeend", ` <small>· already done · tap to reservice</small>`);
+      lab.onclick = e => { e.preventDefault(); reservicePrompt(l, num, places, items[+b.value], lockDone); }; }); };
   lockDone(); WD.onChange = () => { if ($("#dfForm")) lockDone(); else WD.onChange = null; }; wdPoll();
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]:not(:disabled)")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
@@ -2389,7 +2443,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 o";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
