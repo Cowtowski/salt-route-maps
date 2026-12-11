@@ -902,6 +902,51 @@ async function openSms(){
     if (!bad.length){ $("#smText").value = ""; upd(); }
   };
 }
+// 🔔 Send notification (admin): pick drivers / helpers and write the message; it shows on phones that turned notifications on
+async function openPushSend(){
+  if (!ADMIN) return;
+  $("#dlgBody").innerHTML = `<h3>🔔 Send notification</h3><p>Loading the crew…</p><footer><button class="btn" id="pnClose">Close</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal(); $("#pnClose").onclick = () => d.close();
+  const dj = await adminApi("drivers.list"); if (!d.open) return;
+  if (!dj || !dj.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the crew: " + apiErr(dj); return; }
+  const SECN = {snow: "Snow", disposal: "Disposal", commercial: "Commercial"}, people = [];
+  (dj.drivers || []).forEach(x => { const secs = (x.sections || []).map(s => SECN[s] || s);
+    people.push({tag: "p_d" + x.id, kind: "Driver", name: x.name, secs: x.sections || [], info: secs.join(", ")});
+    (x.helpers || []).forEach(h => people.push({tag: "p_h" + h.id, kind: "Helper", name: h.name || "Helper", secs: x.sections || [], info: "helps " + x.name})); });
+  people.sort((a, b) => a.name.localeCompare(b.name));
+  const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
+  $("#dlgBody").innerHTML = `<h3>🔔 Send notification</h3>
+    <div class="row" style="justify-content:space-between;align-items:center"><b>To</b><span style="font-size:14px"><a href="#" id="pnAllD">All drivers</a> · <a href="#" id="pnAll">Everyone</a> · <a href="#" id="pnNone">None</a></span></div>
+    <div style="font-size:14px;margin:4px 0">Section: <a href="#" data-pnsec="snow">❄ Snow</a> · <a href="#" data-pnsec="disposal">🚛 Disposal</a> · <a href="#" data-pnsec="commercial">🏢 Commercial</a></div>
+    <input id="pnQ" type="search" placeholder="🔍 Search" style="${fld};margin:6px 0">
+    <div id="pnList" style="max-height:32vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px">${people.map((p, i) => `<label data-q="${esc((p.name + " " + p.kind + " " + p.info).toLowerCase())}" style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1f3f4">
+      <input type="checkbox" data-pnx="${i}"><span style="min-width:0"><b>${esc(p.name)}</b> <small style="color:#6b7385">${p.kind === "Helper" ? "👷 Helper" : "🚚 Driver"}${p.info ? " · " + esc(p.info) : ""}</small></span></label>`).join("") || `<p style="color:#6b7385">No drivers yet.</p>`}</div>
+    <input id="pnTitle" type="text" maxlength="80" placeholder="Title (optional, e.g. Office update)" style="${fld};margin:8px 0">
+    <textarea id="pnText" maxlength="500" placeholder="Message" style="${fld};min-height:100px;font:15px/1.4 system-ui"></textarea>
+    <small id="pnCount" style="color:#6b7385;display:block"></small>
+    <small style="color:#6b7385;display:block;margin-top:4px">Only phones that turned on 🔔 Notifications in the app get it. Sent to a driver, it doesn't go to their helpers unless you tick them too.</small>
+    <footer><button class="btn" id="pnClose">Close</button><button class="btn primary" id="pnGo" disabled>🔔 Send</button></footer>`;
+  const boxes = () => [...$("#pnList").querySelectorAll("[data-pnx]")];
+  const picked = () => boxes().filter(b => b.checked).map(b => people[+b.dataset.pnx]);
+  const upd = () => { const n = picked().length, t = $("#pnText").value.trim();
+    $("#pnCount").textContent = `${n} ${n === 1 ? "person" : "people"}` + (!n ? " · tick at least one person" : !t ? " · type a message to send" : "");
+    $("#pnGo").disabled = !n || !t; };
+  $("#dlgBody").addEventListener("input", upd); $("#dlgBody").addEventListener("change", upd); upd();
+  $("#pnQ").oninput = () => { const q = $("#pnQ").value.trim().toLowerCase(); $("#pnList").querySelectorAll("[data-q]").forEach(l => l.style.display = !q || l.dataset.q.includes(q) ? "" : "none"); };
+  const setAll = f => e => { e.preventDefault(); boxes().forEach(b => b.checked = f(people[+b.dataset.pnx])); upd(); };
+  $("#pnAllD").onclick = setAll(p => p.kind === "Driver"); $("#pnAll").onclick = setAll(() => true); $("#pnNone").onclick = setAll(() => false);
+  $("#dlgBody").querySelectorAll("[data-pnsec]").forEach(a => a.onclick = setAll(p => !p.secs.length || p.secs.indexOf(a.dataset.pnsec) > -1));
+  $("#pnClose").onclick = () => d.close();
+  $("#pnGo").onclick = async () => {
+    const list = picked(), body = $("#pnText").value.trim(), title = $("#pnTitle").value.trim(); if (!list.length || !body) return;
+    if (list.length > 1 && !confirm(`Send this notification to ${list.length} people?`)) return;
+    const go = $("#pnGo"); go.disabled = true; go.textContent = "Sending…";
+    let r = null; try { r = await adminApi("push.send", {to: list.map(p => p.tag), title, body}); } catch(e){}
+    go.textContent = "🔔 Send"; upd();
+    if (r && r.ok){ toast("🔔 Notification sent", 3000); $("#pnText").value = ""; $("#pnTitle").value = ""; upd(); }
+    else toast(r && r.error === "nobody subscribed" ? "Nobody you picked has notifications turned on yet." : r && r.error === "no key" ? "Notifications aren't set up yet: add ONESIGNAL_KEY to the Google script's Script properties." : r && r.error === "Unknown action" ? "This needs the updated Google script." : "Couldn't send: " + apiErr(r), 6000);
+  };
+}
 function sendHelperPin(h, driverName, back){
   const msgs = {
     en: () => `👷 ${h.name}, you're helping ${driverName} on the salt runs.\n\nOpen this link: ${HOSTED}\nYour PIN: ${h.pin}\n\n${h.canSubmit ? "You can see the runs and record work." : "You can see the runs and what needs to be done (view only)."}\nTap "Sign out (helper)" at the top when you're done.`,
@@ -2232,7 +2277,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2375,9 +2420,9 @@ async function pushTag(test){
   const OS = await pushSdk();
   let j = null; try { j = await apiCall({action: "push.ids", pin: ACCESS.pin, test: test ? 1 : 0}, 20000); } catch(e){}
   if (!j || !j.ids) return j;
-  const want = {}; j.ids.forEach(id => want["d_" + id] = "1");
+  const want = {}; j.ids.forEach(id => want["d_" + id] = "1"); (j.me || []).forEach(t => want[t] = "1");   // d_: their driver's run changes · p_: messages to this person
   let have = {}; try { have = (await OS.User.getTags()) || {}; } catch(e){}
-  const drop = Object.keys(have).filter(k => /^d_/.test(k) && !(k in want));
+  const drop = Object.keys(have).filter(k => /^(d_|p_)/.test(k) && !(k in want));
   try { if (drop.length) await OS.User.removeTags(drop); await OS.User.addTags(want); } catch(e){}
   lsSet("routemaps:pushOn", Date.now());
   return j;
@@ -2391,7 +2436,7 @@ async function pushTurnOn(){
 }
 async function pushUntag(){
   if (!PUSH.os) return;
-  try { const have = (await PUSH.os.User.getTags()) || {}, d = Object.keys(have).filter(k => /^d_/.test(k)); if (d.length) await PUSH.os.User.removeTags(d); } catch(e){}
+  try { const have = (await PUSH.os.User.getTags()) || {}, d = Object.keys(have).filter(k => /^(d_|p_)/.test(k)); if (d.length) await PUSH.os.User.removeTags(d); } catch(e){}
   localStorage.removeItem("routemaps:pushOn");
 }
 function openNotify(auto){
@@ -2569,6 +2614,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "lang"){ window.__setLang(window.__LANG === "es" ? "en" : "es"); return; }
   if (a === "truck"){ askDriver(() => toast("Saved on this phone")); return; }
   if (a === "sms"){ openSms(); return; }
+  if (a === "pushsend"){ openPushSend(); return; }
   if (a === "ui-big" || a === "ui-hc"){ const k = a === "ui-big" ? "big" : "hc"; lsSet("routemaps:ui-" + k, !uiPref(k)); applyUiPrefs(); return; }
   if (a === "ui-rot"){ const on = !uiPref("rot"); lsSet("routemaps:ui-rot", on); applyUiPrefs(); applyRotate();
     toast(on ? "Two-finger rotate on: twist two fingers to turn the map" : "Two-finger rotate off: the map points north again", 3000); return; }
