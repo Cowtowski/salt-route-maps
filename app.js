@@ -290,7 +290,7 @@ function popupHtml(l, p, i){
   const isD = getDone(l).has(stopNum(p, i));
   const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${isD ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
   return `<div class="pop">${acts}${photo}<b>${stopNum(p, i)}. ${esc(p.name || "Untitled")}</b>${p.address ? `<small>${esc(p.address)}</small>` : ""}
-    <small>${esc(l.name)}</small>${isDispLike() ? scopeHtml(p) : ""}${sbHtml(p)}${wdHtml(l, stopNum(p, i))}${smChip(p)}
+    <small>${esc(l.name)}</small>${isDispLike() ? scopeHtml(p) : ""}${sbHtml(p)}${wdHtml(l, stopNum(p, i), p)}${smChip(p)}
     <div class="links"><a href="#" data-edit="${p.id}">Edit</a>${dir ? `<a href="${dir}" target="_blank" rel="noopener">Directions</a><a href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a>` : ""}</div></div>`;
 }
 // Done / Photo buttons in map popups and the list (one handler, works after any re-render)
@@ -598,7 +598,7 @@ function placeCard(l,p,i,others){
       <span class="handle" title="Drag to reorder">⋮⋮</span>
       <span class="num" style="background:${l.color}">${stopNum(p, i)}</span>
       <div class="place-body" data-go="${p.id}"><b>${esc(p.name || "Untitled")}</b>${p.address && editing ? `<small>${esc(p.address)}</small>` : ""}
-        ${noteOf(p) && !editing && isDispLike() ? scopeHtml(p) : ""}${!editing ? sbHtml(p) + wdHtml(l, stopNum(p, i)) : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
+        ${noteOf(p) && !editing && isDispLike() ? scopeHtml(p) : ""}${!editing ? sbHtml(p) + wdHtml(l, stopNum(p, i), p) : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
       <div class="place-actions">
         <div class="actcol">${driveBtn(p)}${(() => { const t0 = timerGet(l, stopNum(p, i));
           return isDone && !t0 ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
@@ -1772,6 +1772,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   if (!CREW_PW){ if (!warnedCrew){ warnedCrew = true; toast("Saved on this phone. Sign in as crew to send it to the office log.", 3500); } return; }
   const dv = lsGet("routemaps:driver") || {};
   if (knownDriver()) dv.name = knownDriver();
+  if (!dv.name && ACCESS && ACCESS.name) dv.name = ACCESS.name;   // never log a blank driver
   if (IS_HELPER){ dv.name = ACCESS.name + " · with " + ACCESS.driverName; dv.truck = dv.truck || ACCESS.truck || ""; }
   l = l || {name: ""}; p = p || {name: ""};
   const t = extra.t || Date.now();
@@ -1788,19 +1789,27 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   if (extra.comm) Object.assign(e, extra.comm);                  // commercial: lifts, bags                  // bin size, service, bin #, material, COD
   { const sh = extra.shift || lsGet(SHIFT); if (sh){ e.shT = sh.t; e.shLat = sh.lat; e.shLng = sh.lng; } }   // "Shift start: map"
   if (extra.startPos){ e.stLat = extra.startPos.lat; e.stLng = extra.startPos.lng; }
+  if (extra.wparts && extra.wparts.length) e.wparts = JSON.stringify(extra.wparts);   // work per property, for shared progress
   const q = lsGet(LOGQ) || []; q.push(e);
   try { localStorage.setItem(LOGQ, JSON.stringify(q)); } catch(err){ sendLog(e); return; }
   flushLog();
 }
+// Each entry stays queued on the phone until the script answers that it's saved (busy or no signal: try again shortly)
 async function sendLog(e){
-  await fetch(logUrl(), {method: "POST", mode: "no-cors", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({...e, key: CREW_PW})});
+  const r = await fetch(logUrl(), {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({...e, key: CREW_PW})});
+  let j = null; try { j = await r.json(); } catch(err){ throw new Error("no reply"); }
+  if (j && j.ok) return;
+  if (!j || j.error === "busy" || j.error === "bad request") throw new Error((j && j.error) || "no reply");
+  // anything else (e.g. view-only helper) can never be saved: drop it instead of blocking the queue
 }
 async function flushLog(){
   if (FLUSHING || !logUrl() || !CREW_PW || navigator.onLine === false) return;
   let q = lsGet(LOGQ) || []; if (!q.length) return;
   FLUSHING = true;
-  for (const e of q){ try { await sendLog(e); const rest = (lsGet(LOGQ) || []).filter(x => x.id !== e.id); lsSet(LOGQ, rest); } catch(err){ break; } }
+  let failed = false;
+  for (const e of q){ try { await sendLog(e); const rest = (lsGet(LOGQ) || []).filter(x => x.id !== e.id); lsSet(LOGQ, rest); } catch(err){ failed = true; break; } }
   FLUSHING = false;
+  if (failed) setTimeout(flushLog, 8000);   // the office script was busy: try again in a few seconds, not a minute
   const left = (lsGet(LOGQ) || []).length; if (!left && q.length) toast(`Sent ${q.length} update${q.length === 1 ? "" : "s"} to the office log`);
 }
 window.addEventListener("online", flushLog); setInterval(flushLog, 60000);
@@ -1817,11 +1826,13 @@ function markDone(l, p, i, on, det){
 const WD = {map: {}, raw: {}, have: {}, busy: false, onChange: null};
 const wdNorm = t => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
 const wdCut = () => Math.max(Date.now() - stormHours() * 3600e3, lsGet("routemaps:stormReset") || 0);
+// Kept per property (run + stop # + property name): two addresses that share a stop number stay separate
+const wdK = (run, stop, name) => run + "|" + stop + "|" + wdNorm(name);
 function wdBuild(){
-  const m = {}, cut = wdCut(), add = (run, stop, work, t) => { if (!work || t < cut) return; const e = m[run + "|" + stop] = m[run + "|" + stop] || {};
+  const m = {}, cut = wdCut(), add = (run, stop, name, work, t) => { if (!work || t < cut) return; const k = wdK(run, stop, name), e = m[k] = m[k] || {};
     String(work).split(";").map(x => x.trim()).filter(Boolean).forEach(it => { e[wdNorm(it)] = 1; }); };
-  Object.keys(WD.raw).forEach(run => (WD.raw[run] || []).forEach(x => add(run, x.s, x.w, x.t)));
-  (lsGet("routemaps:wdLocal") || []).forEach(r => add(r.run, r.stop, r.work, r.t));   // this phone's own submits show straight away
+  Object.keys(WD.raw).forEach(run => (WD.raw[run] || []).forEach(x => add(run, x.s, x.n || "", x.w, x.t)));
+  (lsGet("routemaps:wdLocal") || []).forEach(r => add(r.run, r.stop, r.name || "", r.work, r.t));   // this phone's own submits show straight away
   return m;
 }
 function wdApply(){
@@ -1840,16 +1851,17 @@ async function wdPoll(){
     wdApply();
   } finally { WD.busy = false; }
 }
-function wdLocalAdd(l, num, work){
-  if (!work) return; const a = (lsGet("routemaps:wdLocal") || []).filter(r => Date.now() - r.t < 48 * 3600e3);
-  a.push({run: l.name, stop: String(num), work, t: Date.now()}); lsSet("routemaps:wdLocal", a); wdApply();
+function wdLocalAdd(l, num, parts){
+  if (!parts || !parts.length) return; const a = (lsGet("routemaps:wdLocal") || []).filter(r => Date.now() - r.t < 48 * 3600e3);
+  parts.forEach(x => a.push({run: l.name, stop: String(num), name: x.n, work: x.w, t: Date.now()})); lsSet("routemaps:wdLocal", a); wdApply();
 }
-const wdState = (l, num) => WD.map[l.name + "|" + num] || {};
+const wdState = (l, num, name) => WD.map[wdK(l.name, num, name)] || {};
 // Under the salt box count: the scope as a checklist (done items ticked, the rest still to do)
-function wdHtml(l, num){
-  if (isDispLike()) return "";
-  const items = scopeItems(l.places.filter((q, k) => String(stopNum(q, k)) === String(num))); if (!items.length) return "";
-  const st = wdState(l, num), left = items.filter(t => !st[wdNorm(t)]).length;
+function wdHtml(l, num, p){
+  if (isDispLike() || !p) return "";
+  const items = scopeItems([p]); if (!items.length) return "";
+  const st = wdState(l, num, p.name), left = items.filter(t => !st[wdNorm(t)]).length;
+  if (left === items.length) return "";   // nothing done yet: no checklist
   return `<div class="wchk"><div class="wchk-h">${left ? `⏳ Not done yet (${left} of ${items.length})` : "✓ All work done"}</div>`
     + items.map(t => st[wdNorm(t)] ? `<div class="wci on">☑ <s>${esc(t)}</s></div>` : `<div class="wci">☐ ${esc(t)}</div>`).join("") + `</div>`;
 }
@@ -2064,7 +2076,9 @@ function doneForm(l, places, num, onSave){
   const notes = (noteOf(places.find(p => /Notes?:/i.test(noteOf(p))) || p0).split(/Notes?:/i)[1] || "").trim();
   const cb = (name, label, i) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-bottom:1px solid #f0f2f5;cursor:pointer">
       <input type="checkbox" name="${name}" value="${i}" style="width:22px;height:22px;flex:none;margin-top:1px"><span>${esc(label)}</span></label>`;
-  const doneBy = () => { const st = wdState(l, num); return items.map(t => st[wdNorm(t)] || null); };   // work another driver (or this phone) already recorded
+  // which property each scope item belongs to (a stop can hold two addresses), and whether it's already done there
+  const owner = items.map(t => places.find(q => scopeItems([q]).some(x => wdNorm(x) === wdNorm(t))) || p0);
+  const doneBy = () => items.map((t, i) => wdState(l, num, owner[i].name)[wdNorm(t)] || null);
   $("#dlgBody").innerHTML = `<h3>✓ Record Progress · Stop ${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b></p>
     ${t0 ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Saving stops the timer.</p>` : ""}
     <form id="dfForm">
@@ -2109,7 +2123,8 @@ function doneForm(l, places, num, onSave){
     { const c = lsGet("routemaps:dphotos") || {}; delete c[phKey]; lsSet("routemaps:dphotos", c); }   // the next visit needs its own photo
     d.close();
     const det = {work: work.join("; "), missed: missed.join("; "), materials: mats.join("; "), comment: $("#dfCom").value.trim()};
-    wdLocalAdd(l, num, det.work);
+    const parts = places.map(q => ({n: q.name || "", w: work.filter(t => owner[items.indexOf(t)] === q).join("; ")})).filter(x => x.w);
+    det.wparts = parts; wdLocalAdd(l, num, parts);
     if (t0){ const t1 = Date.now(), tp = lsGet("routemaps:timerPos") || {}, k = tKey(l, num);
       Object.assign(det, {start: t0, stop: t1, service: svcDur(t1 - t0), startPos: tp[k] || null}); delete tp[k]; lsSet("routemaps:timerPos", tp); timerClear(l, num); }
     onSave(det);
@@ -2366,7 +2381,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 m";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3785,14 +3800,14 @@ function setTop(html){ if (NAV.topHtml !== html){ NAV.topHtml = html; $("#navTop
 function navBottom(s, meta, extra=""){
   const st = navStops(NAV.list), doneN = getDone(NAV.list).size;
   const sv = NAV.sv && NAV.sv.get(s.num);
-  const key = [NAV.idx, s.num, !!NAV.arrivedAt, doneN, NAV.follow, NAV.voice, extra, !!sv, timerGet(NAV.list, s.num) ? 1 : 0, JSON.stringify(wdState(NAV.list, s.num))].join("|");
+  const key = [NAV.idx, s.num, !!NAV.arrivedAt, doneN, NAV.follow, NAV.voice, extra, !!sv, timerGet(NAV.list, s.num) ? 1 : 0, JSON.stringify(s.places.map(q => wdState(NAV.list, s.num, q.name)))].join("|");
   const metaHtml = m => [...String(m || "").split(" · ").filter(Boolean), `Stop ${NAV.idx+1} of ${st.length}`, `${doneN} done`].map(x => `<span>${esc(x)}</span>`).join("");
   if (NAV.botKey === key && $("#nvMeta")){ const m = metaHtml(meta); if (NAV.metaHtml !== m){ NAV.metaHtml = m; $("#nvMeta").innerHTML = m; metaWrap(); } return; }
   NAV.metaHtml = metaHtml(meta);
   NAV.botKey = key;
   $("#navBot").innerHTML = `<div class="nav-stop"><span class="num" style="background:${NAV.list.color}">${s.num}</span>
       <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small class="nvmeta" id="nvMeta">${NAV.metaHtml}</small>
-      ${isDispLike() ? scopeHtml(s.places[0], "nav-note") : ""}${sbHtml(s.places[0])}${wdHtml(NAV.list, s.num)}</div></div>
+      ${isDispLike() ? scopeHtml(s.places[0], "nav-note") : ""}${sbHtml(s.places[0])}${s.places.map(q => wdHtml(NAV.list, s.num, q)).join("")}</div></div>
     ${extra}
     ${NAV.arrivedAt ? "" : workRows(s)}
     <div class="nav-btns">
