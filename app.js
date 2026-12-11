@@ -1789,7 +1789,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   if (extra.comm) Object.assign(e, extra.comm);                  // commercial: lifts, bags                  // bin size, service, bin #, material, COD
   { const sh = extra.shift || lsGet(SHIFT); if (sh){ e.shT = sh.t; e.shLat = sh.lat; e.shLng = sh.lng; } }   // "Shift start: map"
   if (extra.startPos){ e.stLat = extra.startPos.lat; e.stLng = extra.startPos.lng; }
-  if (extra.wparts && extra.wparts.length) e.wparts = JSON.stringify(extra.wparts);   // work per property, for shared progress
+  if (extra.wparts && extra.wparts.length){ e.wparts = JSON.stringify(extra.wparts); e.wid = extra.wid || ""; }   // work per property, for shared progress
   const q = lsGet(LOGQ) || []; q.push(e);
   try { localStorage.setItem(LOGQ, JSON.stringify(q)); } catch(err){ sendLog(e); return; }
   flushLog();
@@ -1851,6 +1851,12 @@ async function wdPoll(){
     wdApply();
   } finally { WD.busy = false; }
 }
+// Quick share of finished items (no photo, no log row): retried a few times so it reaches the office even on weak signal
+async function wdSend(l, num, parts, wid, tries = 0){
+  if (!parts.length || !logUrl()) return;
+  let j = null; try { j = await apiCall({action: "work.add", key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined, run: l.name, stop: String(num), parts, wid, t: Date.now()}, 12000); } catch(e){}
+  if ((!j || !j.ok) && tries < 4) setTimeout(() => wdSend(l, num, parts, wid, tries + 1), 4000 * (tries + 1));
+}
 function wdLocalAdd(l, num, parts){
   if (!parts || !parts.length) return; const a = (lsGet("routemaps:wdLocal") || []).filter(r => Date.now() - r.t < 48 * 3600e3);
   parts.forEach(x => a.push({run: l.name, stop: String(num), name: x.n, work: x.w, t: Date.now()})); lsSet("routemaps:wdLocal", a); wdApply();
@@ -1862,11 +1868,12 @@ function wdHtml(l, num, p){
   const items = scopeItems([p]); if (!items.length) return "";
   const st = wdState(l, num, p.name), left = items.filter(t => !st[wdNorm(t)]).length;
   if (left === items.length) return "";   // nothing done yet: no checklist
+  // only what's still left, to keep the card short
   return `<div class="wchk"><div class="wchk-h">${left ? `⏳ Not done yet (${left} of ${items.length})` : "✓ All work done"}</div>`
-    + items.map(t => st[wdNorm(t)] ? `<div class="wci on">☑ <s>${esc(t)}</s></div>` : `<div class="wci">☐ ${esc(t)}</div>`).join("") + `</div>`;
+    + items.filter(t => !st[wdNorm(t)]).map(t => `<div class="wci">☐ ${esc(t)}</div>`).join("") + `</div>`;
 }
-setTimeout(wdPoll, 2500);
-setInterval(wdPoll, 15000);
+setTimeout(wdPoll, 1500);
+setInterval(wdPoll, 5000);   // light check (only runs that changed come back), so it can run often
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wdPoll(); });
 // ---------- Completion form: scope of work, materials, comments ----------
 const MATERIALS = ["Bulk Salt Used", "Salt Bags Used", "Ice Melt Bags Used", "Salt Box Empty/Needs Re-fill", "Re-filled Salt Box"];
@@ -2124,7 +2131,8 @@ function doneForm(l, places, num, onSave){
     d.close();
     const det = {work: work.join("; "), missed: missed.join("; "), materials: mats.join("; "), comment: $("#dfCom").value.trim()};
     const parts = places.map(q => ({n: q.name || "", w: work.filter(t => owner[items.indexOf(t)] === q).join("; ")})).filter(x => x.w);
-    det.wparts = parts; wdLocalAdd(l, num, parts);
+    det.wparts = parts; det.wid = uid() + uid(); wdLocalAdd(l, num, parts);
+    wdSend(l, num, parts, det.wid);   // tell the other phones right away, before the photo uploads
     if (t0){ const t1 = Date.now(), tp = lsGet("routemaps:timerPos") || {}, k = tKey(l, num);
       Object.assign(det, {start: t0, stop: t1, service: svcDur(t1 - t0), startPos: tp[k] || null}); delete tp[k]; lsSet("routemaps:timerPos", tp); timerClear(l, num); }
     onSave(det);
@@ -2381,7 +2389,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 m";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
