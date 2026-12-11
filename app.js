@@ -290,7 +290,7 @@ function popupHtml(l, p, i){
   const isD = getDone(l).has(stopNum(p, i));
   const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${isD ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
   return `<div class="pop">${acts}${photo}<b>${stopNum(p, i)}. ${esc(p.name || "Untitled")}</b>${p.address ? `<small>${esc(p.address)}</small>` : ""}
-    <small>${esc(l.name)}</small>${isDispLike() ? scopeHtml(p) : ""}${sbHtml(p)}${smChip(p)}
+    <small>${esc(l.name)}</small>${isDispLike() ? scopeHtml(p) : ""}${sbHtml(p)}${wdHtml(l, stopNum(p, i))}${smChip(p)}
     <div class="links"><a href="#" data-edit="${p.id}">Edit</a>${dir ? `<a href="${dir}" target="_blank" rel="noopener">Directions</a><a href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a>` : ""}</div></div>`;
 }
 // Done / Photo buttons in map popups and the list (one handler, works after any re-render)
@@ -598,7 +598,7 @@ function placeCard(l,p,i,others){
       <span class="handle" title="Drag to reorder">⋮⋮</span>
       <span class="num" style="background:${l.color}">${stopNum(p, i)}</span>
       <div class="place-body" data-go="${p.id}"><b>${esc(p.name || "Untitled")}</b>${p.address && editing ? `<small>${esc(p.address)}</small>` : ""}
-        ${noteOf(p) && !editing && isDispLike() ? scopeHtml(p) : ""}${!editing ? sbHtml(p) : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
+        ${noteOf(p) && !editing && isDispLike() ? scopeHtml(p) : ""}${!editing ? sbHtml(p) + wdHtml(l, stopNum(p, i)) : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
       <div class="place-actions">
         <div class="actcol">${driveBtn(p)}${(() => { const t0 = timerGet(l, stopNum(p, i));
           return isDone && !t0 ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
@@ -900,32 +900,6 @@ async function openSms(){
     go.textContent = "📲 Send"; upd();
     toast(`📲 Sent ${sent} of ${list.length}${bad.length ? " · failed: " + bad.join(", ") : ""}`, bad.length ? 8000 : 3500);
     if (!bad.length){ $("#smText").value = ""; upd(); }
-  };
-}
-// 📷 Photo rules (admin): which Snow results count as a "problem" and need a photo before Submit
-async function openPhotoRules(){
-  if (!ADMIN) return;
-  const d = $("#dlg");
-  $("#dlgBody").innerHTML = `<h3>📷 Photo rules</h3><p>Loading…</p><footer><button class="btn" id="prClose">Close</button></footer>`;
-  if (!d.open) d.showModal(); $("#prClose").onclick = () => d.close();
-  const j = await adminApi("photo.rules", {}); if (!d.open) return;
-  if (!j || !j.ok){ $("#dlgBody").querySelector("p").textContent = j && j.error === "Unknown action" ? "This needs the updated Google script." : "Couldn't load the rules: " + apiErr(j); return; }
-  const r = j.rules || {}, row = (id, label, on) => `<label style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid #f0f2f5;cursor:pointer"><input type="checkbox" id="${id}" ${on ? "checked" : ""} style="width:22px;height:22px;flex:none"><span>${esc(label)}</span></label>`;
-  $("#dlgBody").innerHTML = `<h3>📷 Photo rules</h3>
-    <p style="margin-top:0;color:#6b7385;font-size:14px">Tick what counts as a problem. Drivers must add a photo before submitting a Snow stop when any ticked item applies. Untick everything to never require one.</p>
-    <b>Results</b>
-    <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 12px">${row("prPartial", "Partially done (some work not ticked)", r.partial)}${row("prNa", "Not attempted (no work ticked)", r.na)}</div>
-    <b>Materials</b>
-    <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 4px">${MATERIALS.map((m, i) => row("prM" + i, m, (r.mats || []).indexOf(m) > -1)).join("")}</div>
-    <small style="color:#6b7385">Drivers pick up changes within a couple of minutes.</small>
-    <footer><button class="btn" id="prClose">Cancel</button><button class="btn primary" id="prSave">Save</button></footer>`;
-  $("#prClose").onclick = () => d.close();
-  $("#prSave").onclick = async () => {
-    const rules = {partial: $("#prPartial").checked, na: $("#prNa").checked, mats: MATERIALS.filter((m, i) => $("#prM" + i).checked)};
-    $("#prSave").disabled = true;
-    const k = await adminApi("photo.rules", {rules});
-    if (k && k.ok){ lsSet("routemaps:photoRules", k.rules); d.close(); toast("📷 Photo rules saved", 2500); }
-    else { $("#prSave").disabled = false; toast("Couldn't save: " + apiErr(k), 4000); }
   };
 }
 // 🔔 Send notification (admin): pick drivers / helpers and write the message; it shows on phones that turned notifications on
@@ -1640,7 +1614,6 @@ async function refreshAccess(){
   if (!j || !j.ok) return;
   const nk = j.keys || {}, ok = ACCESS.keys || {};
   const same = Object.keys(nk).length === Object.keys(ok).length && Object.keys(nk).every(k => JSON.stringify(nk[k]) === JSON.stringify(ok[k]));
-  if (j.photoRules) lsSet("routemaps:photoRules", j.photoRules);   // which results need a photo (set by the office)
   save({role: "crew", name: j.name, keys: nk, logKey: j.logKey || "", pin: ACCESS.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, signedAt: ACCESS.signedAt});
   if (IS_HELPER && (j.canSubmit !== false) !== (ACCESS.canSubmit !== false)){ toast(j.canSubmit === false ? "Your driver set you to view only" : "You can now record work", 3000); setTimeout(() => location.reload(), 1500); return; }
   if (!same){ if (NAV.on) RELOAD_AFTER_NAV = true; else { toast("The office updated your runs", 2500); setTimeout(() => location.reload(), 1500); } }
@@ -1838,6 +1811,46 @@ function markDone(l, p, i, on, det){
   if (on) logEvent("done", l, p, num, "", det || {});
   return on;
 }
+// ---------- Work already done on a property this storm (every driver, from the office log + this phone) ----------
+// Each scope item someone recorded as done shows as done for everyone; the rest shows as "Not done yet".
+const WD = {map: {}, t: 0, busy: false};
+const wdNorm = t => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
+const wdWho = (r) => { const n = String(r.driver || "").trim().split(/\s+/)[0] || "a driver"; return n + " " + fmtT(r.t); };
+function wdBuild(rows){
+  const m = {}, add = r => { if (!r.work) return; const k = r.run + "|" + r.stop, e = m[k] = m[k] || {};
+    String(r.work).split(";").map(x => x.trim()).filter(Boolean).forEach(it => { const n = wdNorm(it); if (!e[n] || r.t < e[n].t) e[n] = {t: r.t, by: wdWho(r)}; }); };
+  rows.forEach(add);
+  const since = Date.now() - stormHours() * 3600e3, cut = cutoff(since, rows);
+  (lsGet("routemaps:wdLocal") || []).filter(r => r.t >= cut).forEach(add);   // this phone's own submits show straight away
+  return m;
+}
+async function wdRefresh(force){
+  if (isDispLike() || !logUrl() || !CREW_PW || WD.busy) return;
+  if (!force && Date.now() - WD.t < 60000) return;
+  WD.busy = true; WD.t = Date.now();
+  try {
+    const since = Date.now() - stormHours() * 3600e3, rows = await fetchLog(since); if (!rows) return;
+    const cut = cutoff(since, rows); WD.rows = rows.filter(r => r.event === "done" && r.t >= cut); const m = wdBuild(WD.rows);
+    if (JSON.stringify(m) !== JSON.stringify(WD.map)){ WD.map = m; renderSide(); if (typeof NAV !== "undefined" && NAV.on){ NAV.botKey = null; try { drawNav(); } catch(e){} } }
+  } finally { WD.busy = false; }
+}
+function wdLocalAdd(l, num, work){
+  if (!work) return; const a = (lsGet("routemaps:wdLocal") || []).filter(r => Date.now() - r.t < 48 * 3600e3);
+  a.push({run: l.name, stop: String(num), work, t: Date.now(), driver: (ACCESS && ACCESS.name) || (lsGet("routemaps:driver") || {}).name || "You"});
+  lsSet("routemaps:wdLocal", a); WD.map = wdBuild(WD.rows || []); WD.t = 0; setTimeout(() => wdRefresh(true), 3000);
+}
+const wdState = (l, num) => WD.map[l.name + "|" + num] || {};
+// Under the salt box count: what's done (and by whom) and what still needs doing
+function wdHtml(l, num){
+  if (isDispLike()) return "";
+  const items = scopeItems(l.places.filter((q, k) => String(stopNum(q, k)) === String(num))); if (!items.length) return "";
+  const st = wdState(l, num), done = items.filter(t => st[wdNorm(t)]), left = items.filter(t => !st[wdNorm(t)]);
+  return (done.length ? `<div class="wdone">✓ Done: ${done.map(t => esc(t) + ` <small>(${esc(st[wdNorm(t)].by)})</small>`).join(", ")}</div>` : "")
+    + (left.length ? `<div class="wleft">⏳ Not done yet: ${left.map(esc).join(", ")}</div>` : `<div class="wdone"><b>✓ All work done</b></div>`);
+}
+setTimeout(() => wdRefresh(true), 4000);
+setInterval(() => { if (!document.hidden) wdRefresh(false); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wdRefresh(false); });
 // ---------- Completion form: scope of work, materials, comments ----------
 const MATERIALS = ["Bulk Salt Used", "Salt Bags Used", "Ice Melt Bags Used", "Salt Box Empty/Needs Re-fill", "Re-filled Salt Box"];
 // "#4 - Driveway; Parking; Walkways Notes: Salt Required" -> ["Driveway", "Parking", "Walkways"]
@@ -2046,6 +2059,7 @@ function doneForm(l, places, num, onSave){
   const notes = (noteOf(places.find(p => /Notes?:/i.test(noteOf(p))) || p0).split(/Notes?:/i)[1] || "").trim();
   const cb = (name, label, i) => `<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-bottom:1px solid #f0f2f5;cursor:pointer">
       <input type="checkbox" name="${name}" value="${i}" style="width:22px;height:22px;flex:none;margin-top:1px"><span>${esc(label)}</span></label>`;
+  const doneBy = () => { const st = wdState(l, num); return items.map(t => st[wdNorm(t)] || null); };   // work another driver (or this phone) already recorded
   $("#dlgBody").innerHTML = `<h3>✓ Record Progress · Stop ${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b></p>
     ${t0 ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Saving stops the timer.</p>` : ""}
     <form id="dfForm">
@@ -2070,24 +2084,27 @@ function doneForm(l, places, num, onSave){
         if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1a73e8">· ${esc(q)}</b>`; }   // OK with an amount
         else { delete QTY[i]; lab.textContent = MATERIALS[i]; } }); };                                            // OK, left blank: still used
   });
-  const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
+  // Work already done this storm: ticked, greyed out and locked so nobody records it twice
+  const lockDone = () => { const db = doneBy(); $("#dfForm").querySelectorAll("input[name=work]").forEach(b => { const v = db[+b.value]; if (!v) return;
+      b.checked = true; b.disabled = true; const lab = b.closest("label"); lab.classList.add("dfdone"); lab.style.cursor = "default";
+      const sp = b.nextElementSibling; if (!sp.querySelector("small")) sp.insertAdjacentHTML("beforeend", ` <small>· done by ${esc(v.by)}</small>`); }); };
+  lockDone(); wdRefresh(true).then(() => { if ($("#dfForm")) lockDone(); });
+  const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]:not(:disabled)")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
-  // A photo is required when the stop is Partially done, Not attempted, or a salt box is empty (photos taken from the 📷 button count too)
+  // A photo is required for every submit (photos taken from the 📷 button count too)
   const phKey = tKey(l, num); let photos = (lsGet("routemaps:dphotos") || {})[phKey] || 0;
   const phTxt = () => { $("#dfPhotoN").textContent = photos ? photos + " photo" + (photos === 1 ? "" : "s") + " added" : ""; }; phTxt();
   $("#dfPhoto").onclick = () => takePhoto(l, p0, num, n => { photos = (lsGet("routemaps:dphotos") || {})[phKey] || (photos + n); phTxt(); $("#dfNeed").textContent = ""; });
   $("#dfForm").onsubmit = e => {
     e.preventDefault(); const f = $("#dfForm");
-    const work = [...f.querySelectorAll("input[name=work]:checked")].map(b => items[+b.value]);
-    const missed = items.filter((t, i) => !f.querySelector(`input[name=work][value="${i}"]`).checked);
+    const work = [...f.querySelectorAll("input[name=work]:checked:not(:disabled)")].map(b => items[+b.value]);   // only what THIS driver did
+    const missed = items.filter((t, i) => !f.querySelector(`input[name=work][value="${i}"]`).checked);            // still not done by anyone
     const mats = [...f.querySelectorAll("input[name=mat]:checked")].map(b => MATERIALS[+b.value] + (QTY[+b.value] ? ": " + QTY[+b.value] : ""));
-    const pr = lsGet("routemaps:photoRules") || {partial: true, na: true, mats: ["Salt Box Empty/Needs Re-fill"]};
-    const tickedMat = f => [...f.querySelectorAll("input[name=mat]:checked")].map(b => MATERIALS[+b.value]).find(m => (pr.mats || []).indexOf(m) > -1);
-    const why = missed.length && work.length && pr.partial ? "Partially done" : missed.length && !work.length && pr.na ? "Not attempted" : (tickedMat(f) || "");
-    if (why && !photos && logUrl()){ $("#dfNeed").textContent = "📷 " + why + ": add a photo before submitting."; $("#dfPhoto").focus(); return; }
+    if (!photos && logUrl()){ $("#dfNeed").textContent = "📷 Add a photo before submitting."; $("#dfPhoto").focus(); return; }   // every submit needs a photo
     { const c = lsGet("routemaps:dphotos") || {}; delete c[phKey]; lsSet("routemaps:dphotos", c); }   // the next visit needs its own photo
     d.close();
     const det = {work: work.join("; "), missed: missed.join("; "), materials: mats.join("; "), comment: $("#dfCom").value.trim()};
+    wdLocalAdd(l, num, det.work);
     if (t0){ const t1 = Date.now(), tp = lsGet("routemaps:timerPos") || {}, k = tKey(l, num);
       Object.assign(det, {start: t0, stop: t1, service: svcDur(t1 - t0), startPos: tp[k] || null}); delete tp[k]; lsSet("routemaps:timerPos", tp); timerClear(l, num); }
     onSave(det);
@@ -2344,7 +2361,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2781,7 +2798,6 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "truck"){ askDriver(() => toast("Saved on this phone")); return; }
   if (a === "sms"){ openSms(); return; }
   if (a === "pushsend"){ openPushSend(); return; }
-  if (a === "photorules"){ openPhotoRules(); return; }
   if (a === "ui-big" || a === "ui-hc"){ const k = a === "ui-big" ? "big" : "hc"; lsSet("routemaps:ui-" + k, !uiPref(k)); applyUiPrefs(); return; }
   if (a === "ui-rot"){ const on = !uiPref("rot"); lsSet("routemaps:ui-rot", on); applyUiPrefs(); applyRotate();
     toast(on ? "Two-finger rotate on: twist two fingers to turn the map" : "Two-finger rotate off: the map points north again", 3000); return; }
@@ -3763,16 +3779,14 @@ function setTop(html){ if (NAV.topHtml !== html){ NAV.topHtml = html; $("#navTop
 function navBottom(s, meta, extra=""){
   const st = navStops(NAV.list), doneN = getDone(NAV.list).size;
   const sv = NAV.sv && NAV.sv.get(s.num);
-  const key = [NAV.idx, s.num, !!NAV.arrivedAt, doneN, NAV.follow, NAV.voice, extra, !!sv, timerGet(NAV.list, s.num) ? 1 : 0].join("|");
+  const key = [NAV.idx, s.num, !!NAV.arrivedAt, doneN, NAV.follow, NAV.voice, extra, !!sv, timerGet(NAV.list, s.num) ? 1 : 0, JSON.stringify(wdState(NAV.list, s.num))].join("|");
   const metaHtml = m => [...String(m || "").split(" · ").filter(Boolean), `Stop ${NAV.idx+1} of ${st.length}`, `${doneN} done`].map(x => `<span>${esc(x)}</span>`).join("");
   if (NAV.botKey === key && $("#nvMeta")){ const m = metaHtml(meta); if (NAV.metaHtml !== m){ NAV.metaHtml = m; $("#nvMeta").innerHTML = m; metaWrap(); } return; }
   NAV.metaHtml = metaHtml(meta);
   NAV.botKey = key;
   $("#navBot").innerHTML = `<div class="nav-stop"><span class="num" style="background:${NAV.list.color}">${s.num}</span>
       <div style="min-width:0;flex:1"><b>${esc(s.target.name)}</b><small class="nvmeta" id="nvMeta">${NAV.metaHtml}</small>
-      ${(() => { if (!getDone(NAV.list).has(s.num)) return ""; const v = getDoneT(NAV.list)[s.num] || (NAV.sv && NAV.sv.get(s.num)) || {};
-        return `<div style="background:#fef7e0;border:1px solid #f9e29c;color:#7a4f01;border-radius:8px;padding:6px 10px;margin-top:6px;font-weight:600">⚠ Already serviced on this run${v.t ? " at " + fmtT(v.t) : ""}${v.by ? " · " + esc(v.by) : ""}</div>`; })()}
-      ${isDispLike() ? scopeHtml(s.places[0], "nav-note") : ""}${sbHtml(s.places[0])}</div></div>
+      ${isDispLike() ? scopeHtml(s.places[0], "nav-note") : ""}${sbHtml(s.places[0])}${wdHtml(NAV.list, s.num)}</div></div>
     ${extra}
     ${NAV.arrivedAt ? "" : workRows(s)}
     <div class="nav-btns">
