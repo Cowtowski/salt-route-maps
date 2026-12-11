@@ -1581,6 +1581,7 @@ const IS_DRIVER = !!(ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver
 let DR_DRAFT = null;   // what was typed/ticked in Truck & helpers while adding or messaging a helper
 function askDriver(then){
   const d0 = lsGet("routemaps:driver") || {}, known = knownDriver();
+  if (window.__SECTION === "disposal") return askTruckOnly(then, d0, known);   // disposal has no helpers
   if (IS_DRIVER && known && window.__rmApi) return askDriverCrew(then, d0, known);
   const field = "width:100%;box-sizing:border-box;font-size:17px;padding:11px 13px;border:1px solid var(--line);border-radius:10px";
   const helpers0 = Array.isArray(d0.helpers) && d0.helpers.length ? d0.helpers : [""];
@@ -1607,6 +1608,27 @@ function askDriver(then){
     if (!truck){ $("#drErr").textContent = "Type your truck number."; return $("#drTruck").focus(); }
     lsSet("routemaps:driver", {name, truck, helpers}); d.close();
     if (IS_DRIVER && window.__rmApi) window.__rmApi({action: "crew.truck", pin: ACCESS.pin, truck, helpers}).catch(() => {});
+    then && then(); };
+}
+// East-West Disposal: just the truck # (no helpers in disposal)
+function askTruckOnly(then, d0, known){
+  const field = "width:100%;box-sizing:border-box;font-size:17px;padding:11px 13px;border:1px solid var(--line);border-radius:10px";
+  $("#dlgBody").innerHTML = `<h3>🚚 ${known ? "Truck" : "Who's driving?"}</h3>
+    <p>${known ? `Hi ${esc(known)}, which truck are you in? It's saved on this phone and added to each completed stop.` : "Saved on this phone and added to each completed stop."}</p>
+    <form id="drForm">${known ? "" : `<input id="drName" value="${esc(d0.name || "")}" placeholder="Your name" style="${field};margin-bottom:8px">`}
+    <label style="display:block;font-weight:600;margin-bottom:4px">Truck #</label>
+    <input id="drTruck" value="${esc(d0.truck || (ACCESS && ACCESS.truck) || "")}" placeholder="Truck # (e.g. 208)" inputmode="text" style="${field};margin-bottom:6px">
+    <p id="drErr" style="color:var(--danger);min-height:20px;margin:6px 0 0"></p>
+    <footer>${then && then.skippable ? `<button class="btn" type="button" id="drSkip">Skip</button>` : `<button class="btn" type="button" id="drCancel">Cancel</button>`}<button class="btn primary" type="submit">Save</button></footer></form>`;
+  const d = $("#dlg"); if (!d.open) d.showModal(); (known ? $("#drTruck") : $("#drName")).focus();
+  const sk = $("#drSkip"); if (sk) sk.onclick = () => { d.close(); then(); };
+  const cc = $("#drCancel"); if (cc) cc.onclick = () => d.close();
+  $("#drForm").onsubmit = e => { e.preventDefault();
+    const name = known || ($("#drName") ? $("#drName").value.trim() : ""), truck = $("#drTruck").value.trim();
+    if (!name){ $("#drErr").textContent = "Type your name."; return $("#drName").focus(); }
+    if (!truck){ $("#drErr").textContent = "Type your truck number."; return $("#drTruck").focus(); }
+    lsSet("routemaps:driver", {name, truck, helpers: []}); d.close();
+    if (IS_DRIVER && window.__rmApi) window.__rmApi({action: "crew.truck", pin: ACCESS.pin, truck, helpers: []}).catch(() => {});
     then && then(); };
 }
 // Drivers: truck # plus their helpers in one place. Each helper has their own PIN; tick who's riding today.
@@ -2203,7 +2225,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2318,14 +2340,14 @@ document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)){ e.preventDefault(); undo(); }
   if (e.key === "Escape" && ui.pick) endPick();
 });
-{ const tb = document.querySelector('[data-act="truck"]'); if (tb && IS_HELPER) tb.style.display = "none"; }
+{ const tb = document.querySelector('[data-act="truck"]'); if (tb && IS_HELPER) tb.style.display = "none"; if (tb && window.__SECTION === "disposal") tb.textContent = "🚚 Truck"; }
 { const ca = $("#contactsAct"); if (ca && IS_DRIVER) ca.style.display = ""; }
 // 📇 Crew contacts: drivers with routes assigned can reach the other drivers and helpers
 async function openContacts(){
   if (!IS_DRIVER || !ACCESS || !ACCESS.pin) return;
   $("#dlgBody").innerHTML = `<h3>📇 Crew contacts</h3><p>Loading…</p><footer><button class="btn" id="ccClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#ccClose").onclick = () => d.close();
-  let j = null; try { j = await apiCall({action: "crew.directory", pin: ACCESS.pin}); } catch(e){}
+  let j = null; try { j = await apiCall({action: "crew.directory", pin: ACCESS.pin, section: window.__SECTION || "snow"}); } catch(e){}
   if (!d.open) return;
   const body = $("#dlgBody").querySelector("p");
   if (!j || !j.ok){ body.textContent = j && j.error === "Unknown action" ? "Crew contacts need the updated Google script. Ask the office to publish the new version." : "Couldn't load the contacts. Check your signal and try again."; return; }
@@ -2734,7 +2756,7 @@ $("#crewLiveBtn").onclick = () => openCrewLive();
 if (ADMIN) $("#crewLiveBtn").style.display = "";
 { const n = $("#liveNoteMenu"); if (n && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest") n.style.display = ""; }
 // ---------- Helpers for Disposal / Commercial: the admin adds a helper to a driver (same PIN in every section) ----------
-if (isDispLike() && ADMIN){ $("#helpersBtn").style.display = ""; $("#helpersBtn").onclick = () => openHelpers(); }
+if (window.__SECTION === "commercial" && ADMIN){ $("#helpersBtn").style.display = ""; $("#helpersBtn").onclick = () => openHelpers(); }
 async function openHelpers(pick){
   $("#dlgBody").innerHTML = `<h3>👷 Helpers</h3><p>Loading drivers…</p><footer><button class="btn" id="hpClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#hpClose").onclick = () => d.close();
