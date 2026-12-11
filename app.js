@@ -609,7 +609,7 @@ function placeCard(l,p,i,others){
       <div class="place-actions">
         <div class="actcol">${driveBtn(p)}${(() => { const t0 = timerGet(l, stopNum(p, i));
           const num0 = stopNum(p, i);
-          if (!isDispLike() && !t0 && stopAllDone(l, num0)) return `<button class="donebtn playsub resv" data-resv="${esc(l.name)}" data-resvnum="${esc(num0)}" title="Reservice this property"><i>↻</i>Re-<br>Service</button>`;
+          if (!isDispLike() && !t0 && stopAnyDone(l, num0)) return `<button class="donebtn playsub resv" data-resv="${esc(l.name)}" data-resvnum="${esc(num0)}" title="Reservice this property"><i>↻</i>Re-<br>Service</button>`;
           return isDone && !t0 && isDispLike() ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
             : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() && !isDone ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
@@ -1842,18 +1842,22 @@ const wdK = (run, stop, name) => run + "|" + stop + "|" + wdNorm(name);
 function wdBuild(){
   const m = {}, cut = wdCut(), ev = [];
   Object.keys(WD.raw).forEach(run => (WD.raw[run] || []).forEach(x => ev.push({run, s: x.s, n: x.n || "", w: x.w, r: x.r, t: x.t})));
-  (lsGet("routemaps:wdLocal") || []).forEach(x => ev.push({run: x.run, s: x.stop, n: x.name || "", w: x.work, r: x.reset, t: x.t}));   // this phone's own, straight away
+  const me = wdMe();
+  (lsGet("routemaps:wdLocal") || []).forEach(x => ev.push({run: x.run, s: x.stop, n: x.name || "", w: x.work, r: x.reset, t: x.t, mine: x.by === undefined || x.by === me}));   // this phone's own, straight away
+  const mine = {};   // items the signed-in driver did themselves (still counted, i.e. not reserviced since)
   ev.filter(x => x.t >= cut).sort((a, b) => a.t - b.t).forEach(x => {
-    const k = wdK(x.run, x.s, x.n), e = m[k] = m[k] || {};
-    if (x.r){ if (x.r === "*") Object.keys(e).forEach(i => delete e[i]); else String(x.r).split(";").map(wdNorm).filter(Boolean).forEach(i => delete e[i]); }
-    else String(x.w || "").split(";").map(y => y.trim()).filter(Boolean).forEach(it => { e[wdNorm(it)] = 1; });
+    const k = wdK(x.run, x.s, x.n), e = m[k] = m[k] || {}, o = mine[k] = mine[k] || {};
+    if (x.r){ const del = i => { delete e[i]; delete o[i]; }; if (x.r === "*") Object.keys(e).forEach(del); else String(x.r).split(";").map(wdNorm).filter(Boolean).forEach(del); }
+    else String(x.w || "").split(";").map(y => y.trim()).filter(Boolean).forEach(it => { const i = wdNorm(it); e[i] = 1; if (x.mine) o[i] = 1; });
   });
   Object.keys(m).forEach(k => { if (!Object.keys(m[k]).length) delete m[k]; });
+  Object.keys(mine).forEach(k => { if (!Object.keys(mine[k]).length) delete mine[k]; });
+  WD.mineNext = mine;
   return m;
 }
 function wdApply(){
-  const m = wdBuild(); if (JSON.stringify(m) === JSON.stringify(WD.map)) return;
-  WD.map = m; renderSide();
+  const m = wdBuild(); if (JSON.stringify(m) === JSON.stringify(WD.map) && JSON.stringify(WD.mineNext) === JSON.stringify(WD.mine)) return;
+  WD.map = m; WD.mine = WD.mineNext || {}; renderSide();
   if (WD.onChange) try { WD.onChange(); } catch(e){}
 }
 async function wdPoll(){
@@ -1883,9 +1887,9 @@ function wdReset(l, num, parts){
     const d = getDone(l); if (d.has(String(num)) || d.has(num)){ d.delete(String(num)); d.delete(num); setDone(l, d); renderSide(); } }
 }
 // "Would you like to reservice this property?": pick what needs doing again (the tapped item, or everything done)
-function reservicePrompt(l, num, places, pre, after){
+function reservicePrompt(l, num, places, pre, after, finish, left){
   const rows = []; places.forEach(q => { const st = wdState(l, num, q.name); scopeItems([q]).forEach(t => { if (st[wdNorm(t)]) rows.push({q, t}); }); });
-  if (!rows.length) return toast("Nothing has been done here yet");
+  if (!rows.length){ if (finish) return finish(); return toast("Nothing has been done here yet"); }
   const host = $("#dlg").open ? $("#dlg") : document.body;
   const old = document.getElementById("resAsk"); if (old) old.remove();
   const ov = document.createElement("div"); ov.id = "resAsk";
@@ -1897,11 +1901,13 @@ function reservicePrompt(l, num, places, pre, after){
       <div style="display:flex;justify-content:flex-end"><a href="#" id="resAll">Select all</a></div>
       <div style="max-height:40vh;overflow:auto">${rows.map((r, i) => `<label style="display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid #f0f2f5">
         <input type="checkbox" value="${i}" style="width:22px;height:22px;flex:none"><span>${esc(r.t)}${multi ? ` <small style="color:#6b7385">· ${esc(r.q.name)}</small>` : ""}</span></label>`).join("")}</div>
+      ${finish ? `<button type="button" class="btn" id="resFinish" style="width:100%;margin-top:12px;justify-content:center;border-color:#188038;color:#188038">▶ Record the rest (${left} not done yet)</button>` : ""}
       <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">↻ Reservice</button></div></form>`;
   host.appendChild(ov);
   const bs = () => [...ov.querySelectorAll("input[type=checkbox]")];
   ov.querySelector("#resAll").onclick = e => { e.preventDefault(); const on = bs().some(b => !b.checked); bs().forEach(b => b.checked = on); };
-  ov.querySelector("button[type=button]").onclick = () => ov.remove();
+  ov.querySelector("button[type=button]:not(#resFinish)").onclick = () => ov.remove();
+  { const fb = ov.querySelector("#resFinish"); if (fb) fb.onclick = () => { ov.remove(); finish(); }; }
   ov.onclick = e => { if (e.target === ov) ov.remove(); };
   ov.querySelector("form").onsubmit = e => { e.preventDefault();
     const picked = bs().filter(b => b.checked).map(b => rows[+b.value]); if (!picked.length) return ov.remove();
@@ -1910,6 +1916,14 @@ function reservicePrompt(l, num, places, pre, after){
   };
 }
 // Snow: every scope item at the stop is done (a stop with no listed items: marked done on this phone)
+// Snow: the signed-in driver has personally done at least one scope item here (still counted) → their yellow "↻ Re-Service" button.
+// Work by other drivers alone leaves it green "▶ See Scope".
+function stopAnyDone(l, num){
+  if (!l || !l.places) return false;
+  const places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num)); let items = 0;
+  for (const q of places){ const it = scopeItems([q]); items += it.length; const o = (WD.mine || {})[wdK(l.name, num, q.name)] || {}; if (it.some(t => o[wdNorm(t)])) return true; }
+  return !items && (getDone(l).has(num) || getDone(l).has(String(num)));
+}
 function stopAllDone(l, num){
   if (!l || !l.places) return false;
   const places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num)); let any = false;
@@ -1925,7 +1939,10 @@ document.addEventListener("click", ev => {
   const num = a.dataset.resvnum, places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num));
   if (!places.some(q => scopeItems([q]).length)){   // nothing listed to pick: just open the stop again
     const d = getDone(l); d.delete(num); d.delete(String(num)); setDone(l, d); renderSide(); toast("↻ Stop " + num + " is open again"); return; }
-  reservicePrompt(l, num, places, null, () => renderSide());
+  const left = places.reduce((n, q) => { const st = wdState(l, num, q.name); return n + scopeItems([q]).filter(t => !st[wdNorm(t)]).length; }, 0);
+  const i = l.places.findIndex((q, k) => String(stopNum(q, k)) === String(num)), p = l.places[i];
+  const finish = left ? () => doneForm(l, places, num, det => { markDone(l, p, i, true, det); renderSide(); }) : null;
+  reservicePrompt(l, num, places, null, () => renderSide(), finish, left);
 }, true);
 document.addEventListener("click", ev => {
   const a = ev.target.closest && ev.target.closest("[data-wdres]"); if (!a) return;
@@ -1935,9 +1952,11 @@ document.addEventListener("click", ev => {
   const one = places.filter(q => q.id === a.dataset.wdres);
   reservicePrompt(l, num, one.length ? one : places, null);
 }, true);
+// Who's signed in on this phone (PIN, else driver name), so "my work" stays personal if phones are shared
+function wdMe(){ return String((ACCESS && ACCESS.pin) || (typeof knownDriver === "function" && knownDriver()) || (lsGet("routemaps:driver") || {}).name || ""); }
 function wdLocalAdd(l, num, parts){
   if (!parts || !parts.length) return; const a = (lsGet("routemaps:wdLocal") || []).filter(r => Date.now() - r.t < 48 * 3600e3);
-  parts.forEach(x => a.push({run: l.name, stop: String(num), name: x.n, work: x.w, t: Date.now()})); lsSet("routemaps:wdLocal", a); wdApply();
+  parts.forEach(x => a.push({run: l.name, stop: String(num), name: x.n, work: x.w, t: Date.now(), by: wdMe()})); lsSet("routemaps:wdLocal", a); wdApply();
 }
 const wdState = (l, num, name) => WD.map[wdK(l.name, num, name)] || {};
 // Under the salt box count: the scope as a checklist (done items ticked, the rest still to do)
@@ -1947,7 +1966,7 @@ function wdHtml(l, num, p){
   const st = wdState(l, num, p.name), left = items.filter(t => !st[wdNorm(t)]).length;
   if (left === items.length) return "";   // nothing done yet: no checklist
   // only what's still left, to keep the card short
-  return `<div class="wchk"><div class="wchk-h">${left ? `⏳ Not done yet (${left} of ${items.length})` : "✓ All work done"}<a href="#" class="wres" data-wdres="${esc(p.id)}" data-wdrun="${esc(l.name)}" data-wdnum="${esc(num)}">↻ Reservice</a></div>`
+  return `<div class="wchk"><div class="wchk-h">${left ? `⏳ Not done yet (${left} of ${items.length})` : "✓ All work done"}</div>`
     + items.filter(t => !st[wdNorm(t)]).map(t => `<div class="wci">☐ ${esc(t)}</div>`).join("") + `</div>`;
 }
 setTimeout(wdPoll, 1500);
@@ -2037,7 +2056,7 @@ const svcDur = ms => { const s = Math.round(ms / 1000), h = Math.floor(s / 3600)
 const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
 function timerBtnHtml(l, num, attrs){
   const t0 = timerGet(l, num);
-  if (!t0 && !isDispLike() && stopAllDone(l, num)) return `<button ${attrs.replace(/class="([^"]*)"/, 'class="$1 resv"').replace(/data-ptimer="[^"]*"/, "")} data-resv="${esc(l.name)}" data-resvnum="${esc(num)}">↻ Re-Service</button>`;
+  if (!t0 && !isDispLike() && stopAnyDone(l, num)) return `<button ${attrs.replace(/class="([^"]*)"/, 'class="$1 resv"').replace(/data-ptimer="[^"]*"/, "")} data-resv="${esc(l.name)}" data-resvnum="${esc(num)}">↻ Re-Service</button>`;
   return t0 ? `<button ${attrs.replace(/class="([^"]*)"/, 'class="$1 run"')}>■ Stop &amp; record · <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
             : `<button ${attrs}>${isDispLike() ? "▶ Submit Work" : "▶ See Scope"}</button>`;
 }
@@ -2225,9 +2244,10 @@ function doneForm(l, places, num, onSave){
     <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 10px">${MATERIALS.map((t, i) => cb("mat", t, i)).join("")}</div>
     <b>Comments</b>
     <textarea id="dfCom" placeholder="Anything the office should know (blocked lot, cars in the way, damage…)" style="width:100%;box-sizing:border-box;min-height:80px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px"></textarea>
-    <div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" id="dfPhoto">📷 Add photo</button><button class="btn" type="button" id="dfNotes" ${notes ? "" : "disabled"}>${notes ? "📝 Notes" : "📝 No notes"}</button><small id="dfPhotoN" style="color:#6b7385"></small></div>
+    <div class="dfgrid" style="margin-top:10px"><button class="btn" type="button" id="dfPhoto">📷 Add photo</button><button class="btn" type="button" id="dfNotes" ${notes ? "" : "disabled"}>${notes ? "📝 Notes" : "📝 No notes"}</button></div>
+    <small id="dfPhotoN" style="color:#6b7385;display:block;margin-top:4px"></small>
     <p id="dfNeed" style="color:var(--danger);font-weight:600;min-height:0;margin:6px 0 0"></p>
-    <footer><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit">✓ Submit</button></footer></form>`;
+    <footer class="dfgrid" style="margin-top:10px"><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit">✓ Submit</button></footer></form>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
   // Bulk salt / salt bags / ice melt: ticking one asks how much (full keyboard); OK keeps it ticked even if blank, Cancel un-ticks it
   const QTY = {};
@@ -2532,7 +2552,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 v";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 x";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
