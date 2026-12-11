@@ -1887,7 +1887,7 @@ function wdReset(l, num, parts){
     const d = getDone(l); if (d.has(String(num)) || d.has(num)){ d.delete(String(num)); d.delete(num); setDone(l, d); renderSide(); } }
 }
 // "Would you like to reservice this property?": pick what needs doing again (the tapped item, or everything done)
-function reservicePrompt(l, num, places, pre, after, finish, left){
+function reservicePrompt(l, num, places, pre, after, finish, left, reopen){
   const rows = []; places.forEach(q => { const st = wdState(l, num, q.name); scopeItems([q]).forEach(t => { if (st[wdNorm(t)]) rows.push({q, t}); }); });
   if (!rows.length){ if (finish) return finish(); return toast("Nothing has been done here yet"); }
   const host = $("#dlg").open ? $("#dlg") : document.body;
@@ -1897,11 +1897,11 @@ function reservicePrompt(l, num, places, pre, after, finish, left){
   const multi = places.length > 1;
   ov.innerHTML = `<form class="resbox" style="background:#fff;color:#1f2430;border-radius:18px;padding:16px;width:min(440px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
       <b style="font-size:18px">↻ Would you like to reservice this property?</b>
-      <div style="color:#6b7385;margin:4px 0 10px">Ticked items go back on the "Not done yet" list for every driver.</div>
+      <div style="color:#6b7385;margin:4px 0 10px">Tick what you're servicing again. You can submit it again; nothing is reset and the work already done stays done.</div>
       <div style="display:flex;justify-content:flex-end"><a href="#" id="resAll">Select all</a></div>
       <div style="max-height:40vh;overflow:auto">${rows.map((r, i) => `<label style="display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid #f0f2f5">
         <input type="checkbox" value="${i}" style="width:22px;height:22px;flex:none"><span>${esc(r.t)}${multi ? ` <small style="color:#6b7385">· ${esc(r.q.name)}</small>` : ""}</span></label>`).join("")}</div>
-      ${finish ? `<button type="button" class="btn" id="resFinish" style="width:100%;margin-top:12px;justify-content:center;border-color:#188038;color:#188038">▶ Record the rest (${left} not done yet)</button>` : ""}
+      ${finish ? `<button type="button" class="btn" id="resFinish" style="width:100%;margin-top:12px;justify-content:center;border-color:#188038;color:#188038">▶ Submit the rest (${left} not done yet)</button>` : ""}
       <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">↻ Reservice</button></div></form>`;
   host.appendChild(ov);
   const bs = () => [...ov.querySelectorAll("input[type=checkbox]")];
@@ -1911,8 +1911,7 @@ function reservicePrompt(l, num, places, pre, after, finish, left){
   ov.onclick = e => { if (e.target === ov) ov.remove(); };
   ov.querySelector("form").onsubmit = e => { e.preventDefault();
     const picked = bs().filter(b => b.checked).map(b => rows[+b.value]); if (!picked.length) return ov.remove();
-    const parts = places.map(q => ({n: q.name || "", r: picked.filter(r => r.q === q).map(r => r.t).join("; ")})).filter(x => x.r);
-    ov.remove(); wdReset(l, num, parts); toast("↻ Back on the list: " + picked.map(r => r.t).join(", ")); if (after) after();
+    ov.remove(); if (reopen) reopen(picked.map(r => r.t)); if (after) after();   // no reset: the picked items open up for one more submit
   };
 }
 // Snow: every scope item at the stop is done (a stop with no listed items: marked done on this phone)
@@ -1937,12 +1936,12 @@ document.addEventListener("click", ev => {
   ev.preventDefault(); ev.stopPropagation();
   const l = S.lists.find(x => x.name === a.dataset.resv); if (!l) return;
   const num = a.dataset.resvnum, places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num));
-  if (!places.some(q => scopeItems([q]).length)){   // nothing listed to pick: just open the stop again
-    const d = getDone(l); d.delete(num); d.delete(String(num)); setDone(l, d); renderSide(); toast("↻ Stop " + num + " is open again"); return; }
-  const left = places.reduce((n, q) => { const st = wdState(l, num, q.name); return n + scopeItems([q]).filter(t => !st[wdNorm(t)]).length; }, 0);
   const i = l.places.findIndex((q, k) => String(stopNum(q, k)) === String(num)), p = l.places[i];
-  const finish = left ? () => doneForm(l, places, num, det => { markDone(l, p, i, true, det); renderSide(); }) : null;
-  reservicePrompt(l, num, places, null, () => renderSide(), finish, left);
+  const save = det => { markDone(l, p, i, true, det); renderSide(); };
+  if (!places.some(q => scopeItems([q]).length)) return doneForm(l, places, num, save);   // nothing listed to pick: just submit again
+  const left = places.reduce((n, q) => { const st = wdState(l, num, q.name); return n + scopeItems([q]).filter(t => !st[wdNorm(t)]).length; }, 0);
+  const finish = left ? () => doneForm(l, places, num, save) : null;
+  reservicePrompt(l, num, places, null, null, finish, left, items => doneForm(l, places, num, save, {allow: items}));
 }, true);
 document.addEventListener("click", ev => {
   const a = ev.target.closest && ev.target.closest("[data-wdres]"); if (!a) return;
@@ -2224,7 +2223,7 @@ function dispForm(l, places, num, onSave){
     onSave(det);
   };
 }
-function doneForm(l, places, num, onSave){
+function doneForm(l, places, num, onSave, opts = {}){
   if (window.__SECTION === "disposal") return dispForm(l, places, num, onSave);
   if (window.__SECTION === "commercial") return commForm(l, places, num, onSave);
   const t0 = timerGet(l, num);
@@ -2261,12 +2260,15 @@ function doneForm(l, places, num, onSave){
   });
   // Work already done this storm: ticked, greyed out and locked so nobody records it twice
   // Tapping a greyed item asks "Would you like to reservice this property?" (it snowed again, sidewalk needs a second pass…)
+  const allow = new Set((opts.allow || []).map(wdNorm));   // done items picked for reservice: open for one more submit (nothing is reset)
   const lockDone = () => { const db = doneBy(); $("#dfForm").querySelectorAll("input[name=work]").forEach(b => { const v = db[+b.value], lab = b.closest("label"), sp = b.nextElementSibling;
+      if (v && allow.has(wdNorm(items[+b.value]))){ if (!lab.classList.contains("dfres")){ b.disabled = false; b.checked = true; lab.classList.remove("dfdone"); lab.classList.add("dfres"); lab.onclick = null; lab.style.cursor = "pointer";
+          const sm = sp.querySelector("small"); if (sm) sm.remove(); sp.insertAdjacentHTML("beforeend", ` <small style="color:#b06000;font-weight:700">· ↻ reservice</small>`); } return; }
       if (!v){ if (lab.classList.contains("dfdone")){ b.checked = false; b.disabled = false; lab.classList.remove("dfdone"); lab.style.cursor = "pointer"; lab.onclick = null;
           const sm = sp.querySelector("small"); if (sm) sm.remove(); } return; }
       b.checked = true; b.disabled = true; lab.classList.add("dfdone"); lab.style.cursor = "pointer";
       if (!sp.querySelector("small")) sp.insertAdjacentHTML("beforeend", ` <small>· already done · tap to reservice</small>`);
-      lab.onclick = e => { e.preventDefault(); reservicePrompt(l, num, places, items[+b.value], lockDone); }; }); };
+      lab.onclick = e => { e.preventDefault(); reservicePrompt(l, num, places, items[+b.value], null, null, 0, picked => { picked.forEach(t => allow.add(wdNorm(t))); lockDone(); }); }; }); };
   lockDone(); WD.onChange = () => { if ($("#dfForm")) lockDone(); else WD.onChange = null; }; wdPoll();
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]:not(:disabled)")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
@@ -2552,7 +2554,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 x";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 z";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
