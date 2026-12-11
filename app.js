@@ -2203,7 +2203,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-08 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3399,11 +3399,11 @@ function update(){
   if (!rt){ navUI("Getting directions…"); return; }
   if (rt.error){ navUI(`Directions unavailable right now. Stop ${s.num} is ${fmtDist(toStop)} away in a straight line.`, false, true); return; }
   const pr = progress();
-  // Reroute only when clearly off the route: well beyond the GPS error, on 3 readings in a row over 6+ seconds, while moving
-  const acc = NAV.pos.acc || 30, offBy = Math.max(80, acc * 2);
+  // Reroute only when clearly off the route: 60 m+ (more when GPS is shaky), on 3 readings in a row over 4+ seconds, while moving
+  const acc = NAV.pos.acc || 30, offBy = Math.max(60, acc * 2);
   if (pr.d > offBy && acc < 50 && (NAV.pos.speed == null || NAV.pos.speed > 1)){
     NAV.off = (NAV.off || 0) + 1; if (NAV.off === 1) NAV.offT = Date.now();
-    if (NAV.off >= 3 && Date.now() - NAV.offT > 6000 && Date.now() - NAV.lastFetch > 15000){ NAV.off = 0; say("Rerouting"); NAV.cache[s.num] = null; fetchRoute(); return; }
+    if (NAV.off >= 3 && Date.now() - NAV.offT > 4000 && Date.now() - NAV.lastFetch > 15000){ NAV.off = 0; say("Rerouting"); NAV.cache[s.num] = null; fetchRoute(); return; }
   } else if (pr.d < offBy * .6) NAV.off = 0;
   let k = 0; for (let i = 0; i < rt.steps.length; i++) if (rt.stepStart[i] <= pr.along + 5) k = i;
   const next = rt.steps[k+1] || rt.steps[k], toMan = (rt.stepStart[k+1] != null ? rt.stepStart[k+1] : rt.distance) - pr.along;
