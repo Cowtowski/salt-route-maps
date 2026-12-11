@@ -75,6 +75,11 @@
   .scope b,.sbline b,#side.focusing .place-body .scope b,#side.focusing .place-body .sbline b{font-size:inherit!important;line-height:inherit}
   .saltico{display:inline-block;width:1.2em;height:1.2em;vertical-align:-.25em;margin-right:5px;background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M6 13h20l-2 15H8z' fill='%23f5b301' stroke='%236b4a00' stroke-width='1.6' stroke-linejoin='round'/><path d='M3.5 8.5l25-3 1 5-25 3z' fill='%23ffd23f' stroke='%236b4a00' stroke-width='1.6' stroke-linejoin='round'/><rect x='9.5' y='16.5' width='13' height='6.5' rx='1.2' fill='%23fff'/><text x='16' y='21.7' font-size='5.2' font-family='Arial' font-weight='bold' text-anchor='middle' fill='%236b4a00'>SALT</text></svg>") center/contain no-repeat}
   body.sec-nosalt #refillBtn,body.sec-nosalt #newList,body.sec-nosalt .list-item .handle,body.sec-nosalt .edit-hint{display:none!important}
+  .wchk{margin-top:6px;font-size:.95em;background:#fef7e0;border:1px solid #f6e3a3;border-radius:10px;padding:5px 10px;line-height:1.5}
+  .wchk-h{font-weight:700;color:#7a4f01;font-size:.9em;margin-bottom:2px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .wres{font-weight:700;font-size:.95em;color:#1a73e8;text-decoration:none;white-space:nowrap;padding:2px 0 2px 8px} body.dark .wres{color:#8ab4f8} .wci{color:#3c4043} .wci.on{color:#80868b}
+  body.dark .wchk{background:#2e2610;border-color:#4a3d14} body.dark .wchk-h{color:#f2c14e} body.dark .wci{color:#e6eef4} body.dark .wci.on{color:#8c96a3}
+  .dfdone{color:#80868b} .dfdone small{color:#137333;font-weight:600}
   .sbline{margin-top:4px;font-size:.95em;color:#3c4352;background:#f1f3f4;border-radius:8px;padding:2px 8px;display:inline-block;white-space:nowrap}
   .sbline b,.scope-notes b{display:inline!important}
   .notesw{margin-top:6px}
@@ -176,6 +181,9 @@
   .donebtn.on{background:#188038;color:#fff}
   .donebtn.playsub{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:3px 5px;font-size:10.5px}
   .donebtn.playsub i{font-style:normal;font-size:17px}
+  .dfgrid{display:grid !important;grid-template-columns:1fr 1fr;gap:12px;justify-content:stretch} .dfgrid .btn{width:100%;justify-content:center;text-align:center;margin:0}
+  .resv{background:#fbbc04 !important;border-color:#e2a200 !important;color:#3c2a00 !important}
+  body.dark .resv{background:#f2c14e !important;color:#2b1d00 !important}
   body.helperlook .pa-timer, body.helperlook .pa-photo, body.helperlook .pa-done, body.helperlook #nvTimer, body.helperlook #nvPhoto,
   body.helperlook .donebtn, body.helperlook .photobtn, body.helperlook #refillBtn{display:none!important}
   body:not(.viewonly) #refillBtn{display:none!important}   /* admins don't log salt refills */
@@ -342,7 +350,8 @@
   .nvmeta .brk + span::before{content:none}
   .nav-btns{display:flex;gap:6px;flex-wrap:nowrap;margin-top:8px}
   .nav-btns .btn{flex:1 1 auto;justify-content:center;padding:8px 6px!important;white-space:nowrap}
-  .nav-btns #nvPrev,.nav-btns #nvSkip{flex:2 1 auto}
+  .nav-btns #nvPrev,.nav-btns #nvSkip{flex:1 1 auto;font-size:1.15em}
+  .nav-btns #nvToll.on{background:#1a73e8;border-color:#1a73e8;color:#fff}
   .nav-btns .btn{min-height:44px;padding:8px 12px}
   .navmode header,.navmode aside{display:none!important}
   .navmode main{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
