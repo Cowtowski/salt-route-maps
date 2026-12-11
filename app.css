@@ -363,7 +363,8 @@
   .me{position:relative}
   .me-head{display:none;position:absolute;left:50%;top:50%;width:0;height:0;margin:-24px 0 0 -8px;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:14px solid #1a73e8;transform-origin:8px 24px;opacity:.85}
   .donechip{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:999px;background:#e6f4ea;color:#137333;font-size:13px;font-weight:700}
-  .place.done{opacity:.6}
+  .place.done{background:#e6e8ec !important} .place.done .place-body,.place.done .num,.place.done .handle{opacity:.6}   /* done: grey card, buttons stay full colour */
+  body.dark .place.done{background:#1c2128 !important}
   @media print{
     header,aside,#toast,#banner{display:none!important}
     main{grid-template-columns:1fr}
