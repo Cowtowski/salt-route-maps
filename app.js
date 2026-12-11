@@ -288,7 +288,7 @@ function popupHtml(l, p, i){
       <div class="photo-body"><div class="msg">Loading Street View…</div></div>
     </div>` : "";
   const isD = getDone(l).has(stopNum(p, i));
-  const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${isD ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
+  const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${isD && isDispLike() ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
   return `<div class="pop">${acts}${photo}<b>${stopNum(p, i)}. ${esc(p.name || "Untitled")}</b>${p.address ? `<small>${esc(p.address)}</small>` : ""}
     <small>${esc(l.name)}</small>${isDispLike() ? scopeHtml(p) : ""}${sbHtml(p)}${wdHtml(l, stopNum(p, i), p)}${smChip(p)}
     <div class="links"><a href="#" data-edit="${p.id}">Edit</a>${dir ? `<a href="${dir}" target="_blank" rel="noopener">Directions</a><a href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a>` : ""}</div></div>`;
@@ -309,7 +309,7 @@ document.addEventListener("click", ev => {
     doneForm(f.list, places.length ? places : [f.place], num, det => { markDone(f.list, f.place, f.index, true, det); renderSide();
       document.querySelectorAll(`[data-ptimer="${f.place.id}"]`).forEach(b => b.outerHTML = timerBtnHtml(f.list, num, `type="button" class="pa-timer" data-ptimer="${f.place.id}"`));
       const pt2 = document.querySelector(`[data-ptimer="${f.place.id}"]`);
-      if (pt2 && !document.querySelector(`[data-pdone="${f.place.id}"]`)) pt2.insertAdjacentHTML("afterend", `<button type="button" class="pa-done on" data-pdone="${f.place.id}">✓ Recorded · undo</button>`); });
+      if (pt2 && isDispLike() && !document.querySelector(`[data-pdone="${f.place.id}"]`)) pt2.insertAdjacentHTML("afterend", `<button type="button" class="pa-done on" data-pdone="${f.place.id}">✓ Recorded · undo</button>`); });
     return; }
   const pp = ev.target.closest && ev.target.closest("[data-pphoto]");
   if (pp){ ev.preventDefault(); ev.stopPropagation(); const f = findPlace(pp.dataset.pphoto); if (f) takePhoto(f.list, f.place, stopNum(f.place, f.index)); }
@@ -608,7 +608,9 @@ function placeCard(l,p,i,others){
         ${noteOf(p) && !editing && isDispLike() ? scopeHtml(p) : ""}${!editing ? sbHtml(p) + wdHtml(l, stopNum(p, i), p) : ""}${hasLoc(p) ? "" : `<div class="warn">⚠ No location yet: Edit → Set on map</div>`}${!editing ? smChip(p, `onclick="event.stopPropagation()"`) : ""}${isDone ? `<span class="donechip">✓ Done</span>` : ""}</div>
       <div class="place-actions">
         <div class="actcol">${driveBtn(p)}${(() => { const t0 = timerGet(l, stopNum(p, i));
-          return isDone && !t0 ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
+          const num0 = stopNum(p, i);
+          if (!isDispLike() && !t0 && stopAllDone(l, num0)) return `<button class="donebtn playsub resv" data-resv="${esc(l.name)}" data-resvnum="${esc(num0)}" title="Reservice this property"><i>↻</i>Re-<br>Service</button>`;
+          return isDone && !t0 && isDispLike() ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
             : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() && !isDone ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
       </div>
@@ -1894,7 +1896,7 @@ function reservicePrompt(l, num, places, pre, after){
       <div style="color:#6b7385;margin:4px 0 10px">Ticked items go back on the "Not done yet" list for every driver.</div>
       <div style="display:flex;justify-content:flex-end"><a href="#" id="resAll">Select all</a></div>
       <div style="max-height:40vh;overflow:auto">${rows.map((r, i) => `<label style="display:flex;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid #f0f2f5">
-        <input type="checkbox" value="${i}" ${pre == null || wdNorm(pre) === wdNorm(r.t) ? "checked" : ""} style="width:22px;height:22px;flex:none"><span>${esc(r.t)}${multi ? ` <small style="color:#6b7385">· ${esc(r.q.name)}</small>` : ""}</span></label>`).join("")}</div>
+        <input type="checkbox" value="${i}" style="width:22px;height:22px;flex:none"><span>${esc(r.t)}${multi ? ` <small style="color:#6b7385">· ${esc(r.q.name)}</small>` : ""}</span></label>`).join("")}</div>
       <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">↻ Reservice</button></div></form>`;
   host.appendChild(ov);
   const bs = () => [...ov.querySelectorAll("input[type=checkbox]")];
@@ -1907,6 +1909,24 @@ function reservicePrompt(l, num, places, pre, after){
     ov.remove(); wdReset(l, num, parts); toast("↻ Back on the list: " + picked.map(r => r.t).join(", ")); if (after) after();
   };
 }
+// Snow: every scope item at the stop is done (a stop with no listed items: marked done on this phone)
+function stopAllDone(l, num){
+  if (!l || !l.places) return false;
+  const places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num)); let any = false;
+  for (const q of places){ const items = scopeItems([q]); if (!items.length) continue; any = true;
+    const st = wdState(l, num, q.name); if (items.some(t => !st[wdNorm(t)])) return false; }
+  return any ? true : getDone(l).has(num) || getDone(l).has(String(num));
+}
+// "↻ Re-Service" button (yellow): the only way to reopen finished snow work
+document.addEventListener("click", ev => {
+  const a = ev.target.closest && ev.target.closest("[data-resv]"); if (!a) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const l = S.lists.find(x => x.name === a.dataset.resv); if (!l) return;
+  const num = a.dataset.resvnum, places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num));
+  if (!places.some(q => scopeItems([q]).length)){   // nothing listed to pick: just open the stop again
+    const d = getDone(l); d.delete(num); d.delete(String(num)); setDone(l, d); renderSide(); toast("↻ Stop " + num + " is open again"); return; }
+  reservicePrompt(l, num, places, null, () => renderSide());
+}, true);
 document.addEventListener("click", ev => {
   const a = ev.target.closest && ev.target.closest("[data-wdres]"); if (!a) return;
   ev.preventDefault(); ev.stopPropagation();
@@ -2017,6 +2037,7 @@ const svcDur = ms => { const s = Math.round(ms / 1000), h = Math.floor(s / 3600)
 const fmtClock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0"); };
 function timerBtnHtml(l, num, attrs){
   const t0 = timerGet(l, num);
+  if (!t0 && !isDispLike() && stopAllDone(l, num)) return `<button ${attrs.replace(/class="([^"]*)"/, 'class="$1 resv"').replace(/data-ptimer="[^"]*"/, "")} data-resv="${esc(l.name)}" data-resvnum="${esc(num)}">↻ Re-Service</button>`;
   return t0 ? `<button ${attrs.replace(/class="([^"]*)"/, 'class="$1 run"')}>■ Stop &amp; record · <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
             : `<button ${attrs}>${isDispLike() ? "▶ Submit Work" : "▶ See Scope"}</button>`;
 }
@@ -2200,12 +2221,11 @@ function doneForm(l, places, num, onSave){
     <form id="dfForm">
     ${items.length ? `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><b>Work completed</b><a href="#" id="dfAll">Select all</a></div>
       <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 10px;max-height:32vh;overflow:auto">${items.map((t, i) => cb("work", t, i)).join("")}</div>` : ""}
-    ${notes ? `<p style="font-size:13.5px;color:#6b7385;margin:0 0 8px">Notes: ${esc(notes)}</p>` : ""}
     <b>Materials</b>
     <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 10px">${MATERIALS.map((t, i) => cb("mat", t, i)).join("")}</div>
     <b>Comments</b>
     <textarea id="dfCom" placeholder="Anything the office should know (blocked lot, cars in the way, damage…)" style="width:100%;box-sizing:border-box;min-height:80px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px"></textarea>
-    <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><button class="btn" type="button" id="dfPhoto">📷 Add photo</button><small id="dfPhotoN" style="color:#6b7385"></small></div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap"><button class="btn" type="button" id="dfPhoto">📷 Add photo</button><button class="btn" type="button" id="dfNotes" ${notes ? "" : "disabled"}>${notes ? "📝 Notes" : "📝 No notes"}</button><small id="dfPhotoN" style="color:#6b7385"></small></div>
     <p id="dfNeed" style="color:var(--danger);font-weight:600;min-height:0;margin:6px 0 0"></p>
     <footer><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit">✓ Submit</button></footer></form>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
@@ -2230,6 +2250,12 @@ function doneForm(l, places, num, onSave){
   lockDone(); WD.onChange = () => { if ($("#dfForm")) lockDone(); else WD.onChange = null; }; wdPoll();
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]:not(:disabled)")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
+  { const nb = $("#dfNotes"); if (nb && notes) nb.onclick = () => {   // the property's notes, big and easy to read
+      const host = $("#dlg"), ov = document.createElement("div"); ov.id = "notesAsk";
+      ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+      ov.innerHTML = `<div style="background:#fff;color:#1f2430;border-radius:18px;padding:16px;width:min(440px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)"><b style="font-size:18px">📝 Notes · ${esc(p0.name)}</b>
+        <div style="font-size:17px;line-height:1.45;margin:10px 0 14px;white-space:pre-wrap;max-height:55vh;overflow:auto">${esc(notes)}</div><button type="button" class="btn primary" style="width:100%">OK</button></div>`;
+      ov.onclick = e => { if (e.target === ov || e.target.closest("button")) ov.remove(); }; host.appendChild(ov); }; }
   // A photo is required for every submit (photos taken from the 📷 button count too)
   const phKey = tKey(l, num); let photos = (lsGet("routemaps:dphotos") || {})[phKey] || 0;
   const phTxt = () => { $("#dfPhotoN").textContent = photos ? photos + " photo" + (photos === 1 ? "" : "s") + " added" : ""; }; phTxt();
@@ -2506,7 +2532,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 u";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 v";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
