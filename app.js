@@ -902,6 +902,32 @@ async function openSms(){
     if (!bad.length){ $("#smText").value = ""; upd(); }
   };
 }
+// 📷 Photo rules (admin): which Snow results count as a "problem" and need a photo before Submit
+async function openPhotoRules(){
+  if (!ADMIN) return;
+  const d = $("#dlg");
+  $("#dlgBody").innerHTML = `<h3>📷 Photo rules</h3><p>Loading…</p><footer><button class="btn" id="prClose">Close</button></footer>`;
+  if (!d.open) d.showModal(); $("#prClose").onclick = () => d.close();
+  const j = await adminApi("photo.rules", {}); if (!d.open) return;
+  if (!j || !j.ok){ $("#dlgBody").querySelector("p").textContent = j && j.error === "Unknown action" ? "This needs the updated Google script." : "Couldn't load the rules: " + apiErr(j); return; }
+  const r = j.rules || {}, row = (id, label, on) => `<label style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid #f0f2f5;cursor:pointer"><input type="checkbox" id="${id}" ${on ? "checked" : ""} style="width:22px;height:22px;flex:none"><span>${esc(label)}</span></label>`;
+  $("#dlgBody").innerHTML = `<h3>📷 Photo rules</h3>
+    <p style="margin-top:0;color:#6b7385;font-size:14px">Tick what counts as a problem. Drivers must add a photo before submitting a Snow stop when any ticked item applies. Untick everything to never require one.</p>
+    <b>Results</b>
+    <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 12px">${row("prPartial", "Partially done (some work not ticked)", r.partial)}${row("prNa", "Not attempted (no work ticked)", r.na)}</div>
+    <b>Materials</b>
+    <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 4px">${MATERIALS.map((m, i) => row("prM" + i, m, (r.mats || []).indexOf(m) > -1)).join("")}</div>
+    <small style="color:#6b7385">Drivers pick up changes within a couple of minutes.</small>
+    <footer><button class="btn" id="prClose">Cancel</button><button class="btn primary" id="prSave">Save</button></footer>`;
+  $("#prClose").onclick = () => d.close();
+  $("#prSave").onclick = async () => {
+    const rules = {partial: $("#prPartial").checked, na: $("#prNa").checked, mats: MATERIALS.filter((m, i) => $("#prM" + i).checked)};
+    $("#prSave").disabled = true;
+    const k = await adminApi("photo.rules", {rules});
+    if (k && k.ok){ lsSet("routemaps:photoRules", k.rules); d.close(); toast("📷 Photo rules saved", 2500); }
+    else { $("#prSave").disabled = false; toast("Couldn't save: " + apiErr(k), 4000); }
+  };
+}
 // 🔔 Send notification (admin): pick drivers / helpers and write the message; it shows on phones that turned notifications on
 async function openPushSend(){
   if (!ADMIN) return;
@@ -1108,6 +1134,22 @@ async function signOutSite(toAdmin){
   location.hash = toAdmin ? "admin" : ""; location.reload();
 }
 
+// Time-priority stops: only notes that say a real deadline ("by 7am", "before 6:30 AM", "no later than 8:00") count. A time on its own doesn't.
+function deadlineOf(text){
+  const m = /\b(?:by|before|no later than|not later than|prior to|deadline:?|(?:must be |to be )?(?:done|completed?|cleared|finished|plowed|salted|open(?:ed)?) by)\s*:?\s*(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\b\.?|p\.?\s?m\b\.?)?/i.exec(String(text || ""));
+  if (!m || (!m[2] && !m[3])) return "";                   // "by 7" with no am/pm or minutes is too vague
+  let h = +m[1]; const mi = m[2] ? +m[2] : 0, ap = m[3] ? m[3][0].toLowerCase() : "";
+  if (h > 23 || mi > 59 || (ap && (h < 1 || h > 12))) return "";
+  if (ap === "p" && h < 12) h += 12; if (ap === "a" && h === 12) h = 0;
+  return String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0");
+}
+function runDeadlines(l){
+  const out = [], seen = new Set();
+  l.places.forEach((p, i) => { const num = stopNum(p, i); if (seen.has(num)) return;
+    const t = deadlineOf(noteOf(p)); if (!t) return; seen.add(num);
+    out.push({run: l.name, stop: String(num), name: p.name || p.address || "", time: t}); });
+  return out;
+}
 // A short fingerprint of a run's stops (order, address, notes): the script compares it to tell drivers when their run changed
 function listSig(l){
   const t = l.places.map(p => [p.name, p.address, noteOf(p), p.lat, p.lng].join("|")).join("~");
@@ -1127,7 +1169,7 @@ async function updateRunsSheet(quiet, published){
     runs.push({name: l.name, color: l.color, stops: navStops(l).length, dist: r ? Math.round(r.dist) : 0, dur: r ? Math.round(r.dur) : 0, sig: listSig(l)});
     if (st.length > 1) await new Promise(res => setTimeout(res, 350));
   }
-  const j = await adminApi("runs.save", {runs, published: published || 0});
+  const j = await adminApi("runs.save", {runs, published: published || 0, deadlines: published ? S.lists.flatMap(runDeadlines) : undefined});
   if (j && j.ok){ lsSet("routemaps:runsSheetAt", Date.now()); lsSet("routemaps:runsSig", sig); if (!quiet) toast("✓ Runs tab updated in the spreadsheet", 3500); }
   else if (!quiet) toast(j && j.error === "Unknown action" ? "The Runs tab needs the updated Google Sheet script (Code.gs)." : "Couldn't update the Runs tab: " + apiErr(j), 5000);
 }
@@ -1598,6 +1640,7 @@ async function refreshAccess(){
   if (!j || !j.ok) return;
   const nk = j.keys || {}, ok = ACCESS.keys || {};
   const same = Object.keys(nk).length === Object.keys(ok).length && Object.keys(nk).every(k => JSON.stringify(nk[k]) === JSON.stringify(ok[k]));
+  if (j.photoRules) lsSet("routemaps:photoRules", j.photoRules);   // which results need a photo (set by the office)
   save({role: "crew", name: j.name, keys: nk, logKey: j.logKey || "", pin: ACCESS.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, signedAt: ACCESS.signedAt});
   if (IS_HELPER && (j.canSubmit !== false) !== (ACCESS.canSubmit !== false)){ toast(j.canSubmit === false ? "Your driver set you to view only" : "You can now record work", 3000); setTimeout(() => location.reload(), 1500); return; }
   if (!same){ if (NAV.on) RELOAD_AFTER_NAV = true; else { toast("The office updated your runs", 2500); setTimeout(() => location.reload(), 1500); } }
@@ -2013,6 +2056,8 @@ function doneForm(l, places, num, onSave){
     <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 10px">${MATERIALS.map((t, i) => cb("mat", t, i)).join("")}</div>
     <b>Comments</b>
     <textarea id="dfCom" placeholder="Anything the office should know (blocked lot, cars in the way, damage…)" style="width:100%;box-sizing:border-box;min-height:80px;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px"></textarea>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:8px"><button class="btn" type="button" id="dfPhoto">📷 Add photo</button><small id="dfPhotoN" style="color:#6b7385"></small></div>
+    <p id="dfNeed" style="color:var(--danger);font-weight:600;min-height:0;margin:6px 0 0"></p>
     <footer><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit">✓ Submit</button></footer></form>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
   // Bulk salt / salt bags / ice melt: ticking one asks how much (full keyboard); OK keeps it ticked even if blank, Cancel un-ticks it
@@ -2027,11 +2072,20 @@ function doneForm(l, places, num, onSave){
   });
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
+  // A photo is required when the stop is Partially done, Not attempted, or a salt box is empty (photos taken from the 📷 button count too)
+  const phKey = tKey(l, num); let photos = (lsGet("routemaps:dphotos") || {})[phKey] || 0;
+  const phTxt = () => { $("#dfPhotoN").textContent = photos ? photos + " photo" + (photos === 1 ? "" : "s") + " added" : ""; }; phTxt();
+  $("#dfPhoto").onclick = () => takePhoto(l, p0, num, n => { photos = (lsGet("routemaps:dphotos") || {})[phKey] || (photos + n); phTxt(); $("#dfNeed").textContent = ""; });
   $("#dfForm").onsubmit = e => {
     e.preventDefault(); const f = $("#dfForm");
     const work = [...f.querySelectorAll("input[name=work]:checked")].map(b => items[+b.value]);
     const missed = items.filter((t, i) => !f.querySelector(`input[name=work][value="${i}"]`).checked);
     const mats = [...f.querySelectorAll("input[name=mat]:checked")].map(b => MATERIALS[+b.value] + (QTY[+b.value] ? ": " + QTY[+b.value] : ""));
+    const pr = lsGet("routemaps:photoRules") || {partial: true, na: true, mats: ["Salt Box Empty/Needs Re-fill"]};
+    const tickedMat = f => [...f.querySelectorAll("input[name=mat]:checked")].map(b => MATERIALS[+b.value]).find(m => (pr.mats || []).indexOf(m) > -1);
+    const why = missed.length && work.length && pr.partial ? "Partially done" : missed.length && !work.length && pr.na ? "Not attempted" : (tickedMat(f) || "");
+    if (why && !photos && logUrl()){ $("#dfNeed").textContent = "📷 " + why + ": add a photo before submitting."; $("#dfPhoto").focus(); return; }
+    { const c = lsGet("routemaps:dphotos") || {}; delete c[phKey]; lsSet("routemaps:dphotos", c); }   // the next visit needs its own photo
     d.close();
     const det = {work: work.join("; "), missed: missed.join("; "), materials: mats.join("; "), comment: $("#dfCom").value.trim()};
     if (t0){ const t1 = Date.now(), tp = lsGet("routemaps:timerPos") || {}, k = tKey(l, num);
@@ -2097,7 +2151,7 @@ function pickPhotos(l, p, num, onAdded, camera){
     }
     if (ok) toast(ok === 1 ? "📷 Photo saved for stop " + num : "📷 " + ok + " photos saved for stop " + num);
     if (bad) toast(bad === 1 ? "Couldn't read that photo" : "Couldn't read " + bad + " photos");
-    if (ok && window.__SECTION === "disposal"){ const c = lsGet("routemaps:dphotos") || {}, k = tKey(l, num); c[k] = (c[k] || 0) + ok; lsSet("routemaps:dphotos", c); }
+    if (ok){ const c = lsGet("routemaps:dphotos") || {}, k = tKey(l, num); c[k] = (c[k] || 0) + ok; lsSet("routemaps:dphotos", c); }
     if (ok && onAdded) onAdded(ok);
   };
   inp.click();
@@ -2290,7 +2344,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 h";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2410,7 +2464,7 @@ document.addEventListener("keydown", e => {
 // 🔔 Notifications (OneSignal): a phone follows its driver (a helper: the drivers they ride with) and gets a notification when the
 // office changes their runs or orders, even with the app closed. iPhone: only once the app is on the home screen.
 const PUSH = {app: "d4b0fe3d-48c1-47c8-8c92-11ee4db5593b", os: null, loading: null};
-const pushOk = () => !!(window.__FROM_SITE && ACCESS && ACCESS.role === "crew" && (IS_DRIVER || IS_HELPER) && "serviceWorker" in navigator && "Notification" in window);
+const pushOk = () => !!(window.__FROM_SITE && ((ACCESS && ACCESS.role === "crew" && (IS_DRIVER || IS_HELPER)) || ADMIN) && "serviceWorker" in navigator && "Notification" in window);
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isHomeApp = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
 function pushSdk(){
@@ -2452,6 +2506,10 @@ function pushBig(n){
 // Tag this phone with the driver ids it should hear about (and drop old ones)
 async function pushTag(test){
   const OS = await pushSdk();
+  if (ADMIN && !(ACCESS && ACCESS.role === "crew")){   // office phones: missed time-priority stop alerts
+    try { await OS.User.addTags({office: "1"}); } catch(e){}
+    lsSet("routemaps:pushOn", Date.now()); return {ok: true, ids: [], test: test ? "admin" : undefined};
+  }
   let j = null; try { j = await apiCall({action: "push.ids", pin: ACCESS.pin, test: test ? 1 : 0}, 20000); } catch(e){}
   if (!j || !j.ids) return j;
   const want = {}; j.ids.forEach(id => want["d_" + id] = "1"); (j.me || []).forEach(t => want[t] = "1");   // d_: their driver's run changes · p_: messages to this person
@@ -2470,7 +2528,7 @@ async function pushTurnOn(){
 }
 async function pushUntag(){
   if (!PUSH.os) return;
-  try { const have = (await PUSH.os.User.getTags()) || {}, d = Object.keys(have).filter(k => /^(d_|p_)/.test(k)); if (d.length) await PUSH.os.User.removeTags(d); } catch(e){}
+  try { const have = (await PUSH.os.User.getTags()) || {}, d = Object.keys(have).filter(k => /^(d_|p_|office$)/.test(k)); if (d.length) await PUSH.os.User.removeTags(d); } catch(e){}
   localStorage.removeItem("routemaps:pushOn");
 }
 function openNotify(auto){
@@ -2488,12 +2546,14 @@ function openNotify(auto){
       <footer><button class="btn primary" id="nfOk">OK</button></footer>`;
     if (!d.open) d.showModal(); $("#nfOk").onclick = done; return;
   }
-  const on = perm === "granted" && lsGet("routemaps:pushOn");
+  const on = perm === "granted" && lsGet("routemaps:pushOn"), office = ADMIN && !(ACCESS && ACCESS.role === "crew");
   $("#dlgBody").innerHTML = `<h3>🔔 Notifications</h3>
-    <p>${on ? "✅ Notifications are on. You'll get one when the office changes your runs or orders, even with the app closed."
+    <p>${office ? (on ? "✅ Office alerts are on for this phone. You'll be told when a stop with a deadline in its notes (\"by 7am\") isn't done in time."
+                      : "Get an alert on this phone when a stop with a deadline in its notes (\"by 7am\") isn't done in time.")
+       : on ? "✅ Notifications are on. You'll get one when the office changes your runs or orders, even with the app closed."
              : "Get a notification when the office changes your runs or orders, even with the app closed."}</p>
     <p id="nfMsg" style="min-height:20px;color:#6b7385;font-size:14px"></p>
-    <footer>${on ? `<button class="btn" id="nfTest">Send me a test</button><button class="btn primary" id="nfOk">Close</button>`
+    <footer>${on ? `${office ? "" : `<button class="btn" id="nfTest">Send me a test</button>`}<button class="btn primary" id="nfOk">Close</button>`
                  : `<button class="btn" id="nfNo">${auto ? "Not now" : "Cancel"}</button><button class="btn primary" id="nfOn">🔔 Turn on</button>`}</footer>`;
   if (!d.open) d.showModal();
   const msg = t => { const m = $("#nfMsg"); if (m) m.textContent = t; };
@@ -2518,7 +2578,7 @@ function initPush(){
   if (!pushOk()) return;
   const na = $("#notifyAct"); if (na) na.style.display = "";
   if (Notification.permission === "granted" && lsGet("routemaps:pushOn")){ setTimeout(() => pushTag(false).catch(() => {}), 8000); return; }
-  if (Notification.permission === "default" && !lsGet("routemaps:pushAsked") && (!isIOS() || isHomeApp()))
+  if (Notification.permission === "default" && !ADMIN && !lsGet("routemaps:pushAsked") && (!isIOS() || isHomeApp()))
     setTimeout(() => { if (!$("#dlg").open && !(typeof NAV !== "undefined" && NAV.on)) openNotify(true); }, 15000);
 }
 // ---------- 🏭 Dump Locations (Disposal): from the dispatch Dump Sites list; hours looked up online Dec 11, 2026 (not the dispatch notes) ----------
@@ -2721,6 +2781,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "truck"){ askDriver(() => toast("Saved on this phone")); return; }
   if (a === "sms"){ openSms(); return; }
   if (a === "pushsend"){ openPushSend(); return; }
+  if (a === "photorules"){ openPhotoRules(); return; }
   if (a === "ui-big" || a === "ui-hc"){ const k = a === "ui-big" ? "big" : "hc"; lsSet("routemaps:ui-" + k, !uiPref(k)); applyUiPrefs(); return; }
   if (a === "ui-rot"){ const on = !uiPref("rot"); lsSet("routemaps:ui-rot", on); applyUiPrefs(); applyRotate();
     toast(on ? "Two-finger rotate on: twist two fingers to turn the map" : "Two-finger rotate off: the map points north again", 3000); return; }
