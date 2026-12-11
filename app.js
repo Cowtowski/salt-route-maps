@@ -375,7 +375,7 @@ function renderMap(){
       const m = L.marker([p.lat, p.lng], {icon: pinIcon(l.color, stopNum(p, i), dim), draggable: editable && ADMIN, zIndexOffset: dim ? 0 : 1000})
         .bindPopup(() => popupHtml(l, p, i), {minWidth: 260, maxWidth: 320, autoPan: false, className: "placepop"});
       m.on("click", () => { ui.selPlace = p.id; if (ui.openList !== l.id){ ui.openList = l.id; render({keepMap:false, noFit:true}); setTimeout(() => markers[p.id] && markers[p.id].openPopup(), 50);} else renderSide(); scrollToPlace(p.id); });
-      m.on("dragend", e => { const ll = e.target.getLatLng(); commit(() => { p.lat = +ll.lat.toFixed(6); p.lng = +ll.lng.toFixed(6); }, {noFit: true}); toast("Pin moved"); });
+      m.on("dragend", e => { const ll = e.target.getLatLng(); commit(() => { p.lat = +ll.lat.toFixed(6); p.lng = +ll.lng.toFixed(6); }, {noFit: true}); notePinFix(p); toast(isDispLike() ? "Pin moved. Tap ⬆ Publish to site so drivers get it." : "Pin moved"); });
       m.addTo(layer); markers[p.id] = m;
     });
     if (S.showLines && pts.length > 1) L.polyline(pts, {color: l.color, weight: 3, opacity: dim ? .35 : .8, dashArray: "6 6"}).addTo(layer);
@@ -691,7 +691,7 @@ function bindDetailView(l){
     f.querySelector("[data-cancel]").onclick = () => { ui.editPlace = null; renderSide(); };
     f.querySelector("[data-del]").onclick = () => { commit(() => { const i = l.places.findIndex(p => p.id === pid); l.places.splice(i,1); }, {noFit: true}); ui.editPlace = null; renderSide(); toast("Place deleted. Undo to restore."); };
     f.querySelector("[data-setloc]").onclick = () => startPick("Click the map to set this place's location", ll => {
-      commit(() => { const p = l.places.find(p => p.id === pid); p.lat = +ll.lat.toFixed(6); p.lng = +ll.lng.toFixed(6); }, {noFit: true}); });
+      commit(() => { const p = l.places.find(p => p.id === pid); p.lat = +ll.lat.toFixed(6); p.lng = +ll.lng.toFixed(6); }, {noFit: true}); notePinFix(l.places.find(p => p.id === pid)); });
   });
   sortables.push(Sortable.create($("#places"), {disabled: !ADMIN, handle: ".handle", animation: 150, onEnd: e => { if (e.oldIndex === e.newIndex) return;
     commit(() => { const [x] = l.places.splice(e.oldIndex,1); l.places.splice(e.newIndex,0,x); }, {noFit: true}); }}));
@@ -1131,8 +1131,21 @@ async function updateRunsSheet(quiet, published){
   if (j && j.ok){ lsSet("routemaps:runsSheetAt", Date.now()); lsSet("routemaps:runsSig", sig); if (!quiet) toast("✓ Runs tab updated in the spreadsheet", 3500); }
   else if (!quiet) toast(j && j.error === "Unknown action" ? "The Runs tab needs the updated Google Sheet script (Code.gs)." : "Couldn't update the Runs tab: " + apiErr(j), 5000);
 }
+// Disposal / Commercial: a pin the admin moves is kept on this device until ⬆ Publish to site sends it to the script for every driver
+function notePinFix(p){
+  if (!isDispLike() || !ADMIN || !p || !p.pinKey || !hasLoc(p)) return;
+  const pend = lsGet("routemaps:pinfixPending") || {}; pend[p.pinKey] = [p.lat, p.lng]; lsSet("routemaps:pinfixPending", pend);
+}
+async function publishPins(){
+  const pend = lsGet("routemaps:pinfixPending") || {}, n = Object.keys(pend).length;
+  if (!n) return toast("No moved pins to publish. Disposal and Commercial stops come from the office databases automatically; drag a pin first to fix its spot.", 5000);
+  toast("Publishing " + n + " pin" + (n === 1 ? "" : "s") + "…", 2500);
+  const j = await adminApi("pins.save", {fix: pend});
+  if (j && j.ok){ localStorage.removeItem("routemaps:pinfixPending"); toast("✓ " + n + " pin" + (n === 1 ? "" : "s") + " published. Drivers get the new spot within a minute.", 4500); }
+  else toast(j && j.error === "Unknown action" ? "This needs the updated Google script." : "Couldn't publish the pins: " + apiErr(j), 5000);
+}
 async function publishSite(){
-  if (isDispLike()) return toast("Publishing is for East-West Snow routes. Disposal and Commercial come from their office databases automatically.", 4500);
+  if (isDispLike()) return publishPins();
   if (!window.__FROM_SITE && !confirmLocalPublish()) return;
   const ak = await getAdminKeys(); if (!ak) return;
   toast("Locking the runs…", 2000);
@@ -2277,7 +2290,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2978,7 +2991,7 @@ if (window.__SECTION === "commercial"){
       return ADMIN ? await apiCall({action: "commercial.list", admin: (await getAdminKeys()).pw}, 20000)
                    : await apiCall({action: "commercial.mine", pin: ACCESS.pin}, 20000); } catch(e){ return null; } };
   const applyComm = j => { window.__COMM = j; const m = window.__commMap(j, ADMIN);
-    const sig = JSON.stringify(m.lists.map(l => [l.id, l.driver, l.places.map(p => [p.id, p.name, p.note])]));
+    const sig = JSON.stringify(m.lists.map(l => [l.id, l.driver, l.places.map(p => [p.id, p.name, p.note, p.lat, p.lng])]));
     if (sig === window.__COMM_SIG) return; window.__COMM_SIG = sig;
     S.lists = m.lists; if (ui.openList && !getList(ui.openList)) ui.openList = null; renderSide(); renderMap(); };
   setInterval(async () => { if (document.hidden || NAV.on || $("#dlg").open) return; const j = await fetchComm(); if (j && j.ok) applyComm(j); }, 5 * 60000);
@@ -3021,12 +3034,12 @@ if (window.__SECTION === "disposal"){
     const n = (j.orders || []).filter(o => o.status === "check").length, ac = $("#assignCheck"); if (ac) ac.textContent = ADMIN && n ? "· " + n + " to check" : "";
     renderSide(); renderMap();
   };
-  DISP.sig = JSON.stringify((window.__DISP || {}).orders || []);
+  DISP.sig = JSON.stringify([(window.__DISP || {}).orders || [], (window.__DISP || {}).pinFix || {}]);
   applyDisp(window.__DISP || {orders: []});
   DISP.timer = setInterval(async () => {          // every minute: pick up new, changed, moved or cancelled orders
     if (document.hidden) return;
     const j = await fetchDisp(); if (!j || !j.ok) return;
-    const sig = JSON.stringify(j.orders || []);
+    const sig = JSON.stringify([j.orders || [], j.pinFix || {}]);   // a published pin fix also refreshes the list
     if (sig === DISP.sig){ window.__DISP = j; return; }
     if (NAV.on){ DISP.pending = j; if (!DISP.told){ DISP.told = true; toast("Orders changed. The list updates when you leave Drive mode.", 4000); } return; }
     const was = (window.__DISP && window.__DISP.orders || []).length;

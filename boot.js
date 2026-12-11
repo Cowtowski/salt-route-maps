@@ -139,6 +139,15 @@
     if (!box.isConnected) document.body.appendChild(box);
     window.__bootDone();
   }
+  // Pins the office moved in Disposal / Commercial: published fixes from the script, plus (admin) ones moved here but not yet published
+  const pinKey = a => String(a || "").toLowerCase().replace(/\s+/g, " ").trim();
+  window.__pinKey = pinKey;
+  const pinFix = (places, j, admin) => {
+    let pend = {}; if (admin) try { pend = JSON.parse(localStorage.getItem("routemaps:pinfixPending")) || {}; } catch(e){}
+    const fix = Object.assign({}, (j && j.pinFix) || {}, pend);
+    places.forEach(p => { const v = fix[p.pinKey]; if (v && isFinite(v[0]) && isFinite(v[1])){ p.lat = +v[0]; p.lng = +v[1]; } });
+    return places;
+  };
   // East-West Disposal: today's orders from dispatch (all of them for the admin, only their own for a driver or helper)
   window.__dispMap = (j, admin) => {
     const date = j.date || new Date().toISOString().slice(0, 10), nice = new Date(date + "T12:00:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
@@ -146,7 +155,8 @@
     const places = orders.map(o => ({id: "o" + o.id, name: o.customer || o.address, address: o.address || "", sitemap: "", smimg: "",
       note: "#" + (o.pin || "?") + " - " + (o.memo || "") + (o.crossroads ? " · Crossroads: " + o.crossroads : "") + (o.bin ? " · Bin " + o.bin : "")
         + (admin ? " · 👤 " + (o.driver || "Not assigned") + (o.status === "check" ? " (⚠️ check)" : "") : ""),
-      lat: o.lat == null || o.lat === "" ? null : +o.lat, lng: o.lng == null || o.lng === "" ? null : +o.lng, stopNo: String(o.pin || "")}));
+      lat: o.lat == null || o.lat === "" ? null : +o.lat, lng: o.lng == null || o.lng === "" ? null : +o.lng, stopNo: String(o.pin || ""), pinKey: pinKey(o.address || o.customer)}));
+    pinFix(places, j, admin);
     return {...meta, id: "disposal-" + date, title: "East-West Disposal", savedAt: Date.now(), showLines: false,
       lists: [{id: "disp-" + date, name: "Disposal · " + nice, color: "#e8710a", visible: true, places}]};
   };
@@ -156,7 +166,8 @@
       color: r.group === "M-F" ? COMM_COLORS[i % COMM_COLORS.length] : COMM_MP[i % COMM_MP.length], visible: true,
       places: (r.stops || []).map((st, k) => ({id: "c" + r.num + "-" + (st.order || k + 1) + "-" + k, name: st.address, address: st.customer || "", sitemap: "", smimg: "",
         note: "#" + (st.order || k + 1) + " - " + (st.notes || ""), lat: st.lat == null || st.lat === "" ? null : +st.lat, lng: st.lng == null || st.lng === "" ? null : +st.lng,
-        stopNo: String(st.order || k + 1)}))}));
+        stopNo: String(st.order || k + 1), pinKey: pinKey(st.address || st.customer)}))}));
+    lists.forEach(l => pinFix(l.places, j, admin));
     return {...meta, id: "commercial", title: "East-West Commercial", savedAt: Date.now(), publishedAt: 0, showLines: true, lists};
   };
   const COMM_COLORS = ["#188038", "#1a73e8", "#9334e6", "#e37400", "#d93025"], COMM_MP = ["#00796b", "#3949ab", "#8e24aa", "#ef6c00", "#c62828", "#5d4037"];
@@ -177,7 +188,7 @@
   }
   async function openDisposal(b){
     const a = window.__ACCESS || {}, msg = box.querySelector("#secMsg");
-    if (a.role !== "admin" && a.kind === "guest"){ msg.textContent = "East-West Disposal is for drivers and helpers."; return; }
+    if (a.role !== "admin" && (a.kind === "guest" || a.kind === "helper")){ msg.textContent = "East-West Disposal is for drivers."; return; }
     msg.textContent = "Loading today's orders…"; b.disabled = true;
     const ck = "routemaps:disp:" + (a.role === "admin" ? "admin" : a.pin);
     let j = null; try { j = a.role === "admin" ? await api({action: "disposal.list", admin: window.__ADMIN_PW}) : await api({action: "disposal.mine", pin: a.pin}); } catch(e){}
