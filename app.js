@@ -2277,7 +2277,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2407,13 +2407,34 @@ function pushSdk(){
     window.OneSignalDeferred.push(async OS => {
       try { await OS.init({appId: PUSH.app, safari_web_id: "web.onesignal.auto.45da02f8-0e2a-491b-9d85-c6fbaf55a283",
           serviceWorkerPath: "salt-route-maps/sw.js", serviceWorkerParam: {scope: "/salt-route-maps/"}, autoResubscribe: true});
-        PUSH.os = OS; res(OS); } catch(e){ rej(e); } });
+        PUSH.os = OS; res(OS);
+        // with the app open: the message takes over the screen instead of a small banner
+        try { OS.Notifications.addEventListener("foregroundWillDisplay", ev => { try { ev.preventDefault(); } catch(e){} pushBig(ev.notification); }); } catch(e){}
+        // tapped from the phone's notifications: open the app straight onto the full message
+        try { OS.Notifications.addEventListener("click", ev => pushBig(ev.notification)); } catch(e){}
+      } catch(e){ rej(e); } });
     const sc = document.createElement("script"); sc.src = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js"; sc.defer = true;
     sc.onerror = () => rej(new Error("sdk")); document.head.appendChild(sc);
     setTimeout(() => rej(new Error("timeout")), 20000);
   });
   PUSH.loading.catch(() => { PUSH.loading = null; });
   return PUSH.loading;
+}
+// Full-screen message (big text, vibrates) for a notification that arrives while the app is open or was tapped
+function pushBig(n){
+  if (!n) return;
+  const title = n.title || "East-West", body = n.body || "";
+  let ov = $("#pushBig"); if (ov) ov.remove();
+  ov = document.createElement("dialog"); ov.id = "pushBig";   // a modal dialog sits above everything, even other open dialogs
+  ov.style.cssText = "position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;box-sizing:border-box;z-index:5000;background:#14306E;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:calc(24px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom));gap:18px";
+  ov.innerHTML = `<div style="font-size:64px;line-height:1">🔔</div>
+    <div style="font:800 30px/1.2 system-ui,sans-serif;max-width:640px">${esc(title)}</div>
+    <div style="font:500 22px/1.45 system-ui,sans-serif;max-width:640px;white-space:pre-wrap;overflow:auto;max-height:50vh">${esc(body)}</div>
+    <button type="button" id="pushBigOk" style="margin-top:10px;min-width:220px;min-height:60px;border:0;border-radius:16px;background:#fff;color:#14306E;font:800 22px system-ui,sans-serif">OK</button>`;
+  document.body.appendChild(ov); try { ov.showModal(); } catch(e){ ov.setAttribute("open", ""); }
+  ov.addEventListener("cancel", e => { e.preventDefault(); ov.remove(); });
+  try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch(e){}
+  $("#pushBigOk").onclick = () => { try { ov.close(); } catch(e){} ov.remove(); };
 }
 // Tag this phone with the driver ids it should hear about (and drop old ones)
 async function pushTag(test){
