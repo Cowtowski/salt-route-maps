@@ -1887,7 +1887,7 @@ const fmtClockT = t => new Date(t).toLocaleTimeString([], {hour: "numeric", minu
 // ---------- East-West Disposal: Submit Work checklist (bin size, service, material, COD, bin #, photos/comments) ----------
 const D_SIZES = ["4", "6", "8", "10", "14", "20", "25", "40", "50"];
 const D_SERVICES = ["Placement", "Pick-Up", "Exchange", "Dump & Return", "Weight & Load"];
-const D_MATERIALS = ["Dirt", "Brick", "Concrete", "Bulk", "Mixed"];
+const D_MATERIALS = ["Dirt", "Brick", "Concrete", "Bulk", "Mixed", "Metal/Scrap"];
 const D_MIXED = ["Waste", "Inert"];   // Mixed asks which one
 // ---------- W&L (Weight & Load) timer: a button under 📷 on each disposal stop; tap to start, tap to pause, time adds up ----------
 const WLK = "routemaps:wl";
@@ -2290,7 +2290,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2405,7 +2405,7 @@ document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)){ e.preventDefault(); undo(); }
   if (e.key === "Escape" && ui.pick) endPick();
 });
-{ const tb = document.querySelector('[data-act="truck"]'); if (tb && IS_HELPER) tb.style.display = "none"; if (tb && window.__SECTION === "disposal") tb.textContent = "🚚 Truck"; }
+{ const tb = document.querySelector('[data-act="truck"]'); if (tb && IS_HELPER) tb.style.display = "none"; if (tb && window.__SECTION === "disposal") tb.textContent = "🚚 Truck"; const da = $("#dumpsAct"); if (da && window.__SECTION === "disposal") da.style.display = ""; }
 { const ca = $("#contactsAct"); if (ca && IS_DRIVER) ca.style.display = ""; }
 // 🔔 Notifications (OneSignal): a phone follows its driver (a helper: the drivers they ride with) and gets a notification when the
 // office changes their runs or orders, even with the app closed. iPhone: only once the app is on the home screen.
@@ -2520,6 +2520,78 @@ function initPush(){
   if (Notification.permission === "granted" && lsGet("routemaps:pushOn")){ setTimeout(() => pushTag(false).catch(() => {}), 8000); return; }
   if (Notification.permission === "default" && !lsGet("routemaps:pushAsked") && (!isIOS() || isHomeApp()))
     setTimeout(() => { if (!$("#dlg").open && !(typeof NAV !== "undefined" && NAV.on)) openNotify(true); }, 15000);
+}
+// ---------- 🏭 Dump Locations (Disposal): from the dispatch Dump Sites list; hours looked up online Dec 11, 2026 (not the dispatch notes) ----------
+const NOHRS = "Hours not published online. Call before going.";
+const DUMPS = [
+  {n: "Bermondsey T.S.", a: "188 Bermondsey Rd, North York", p: "416-392-3133", lat: 43.720688, lng: -79.320152, h: ["Mon 6 AM – Fri 9 PM: open 24 hrs (pause 11:30 PM–12 AM)", "Sat 7 AM – 12:30 PM", "Sun closed"], w: "City notice: closed to the public from Dec 9 until further notice (scale replacement).", s: "toronto.ca"},
+  {n: "Bowes/Draglam", a: "401 Bowes Rd, Concord", p: "416-840-4646", lat: 43.81295, lng: -79.494278, h: [NOHRS]},
+  {n: "Cascades Etob", a: "66 Shorncliffe Rd, Etobicoke", p: "416-231-2525", lat: 43.627563, lng: -79.542831, h: [NOHRS]},
+  {n: "Cascades Scar", a: "30 Thornmount Dr, Toronto", p: "416-281-6548 x62102", lat: 43.808094, lng: -79.197563, h: [NOHRS]},
+  {n: "CMI Scrap Metal", a: "129 Fenmar Dr, North York", p: "416-642-7262", lat: 43.759544, lng: -79.550117, h: ["Public yard open Mon – Sat (times not published). Call before going."], s: "scrapmonster.com"},
+  {n: "Commissioners T.S.", a: "400 Commissioners St, Toronto", p: "416-392-2292", lat: 43.651611, lng: -79.338982, h: ["Mon – Fri 6 AM – 6 PM", "Sat & Sun closed"], s: "toronto.ca"},
+  {n: "Dirt Boyz", a: "14547 ON-48, Whitchurch-Stouffville", p: "905-642-1441", lat: 44.019753, lng: -79.293449, h: [NOHRS]},
+  {n: "Disco Transfer Station", a: "120 Disco Rd, Etobicoke", p: "416-392-2292", lat: 43.701832, lng: -79.602852, h: ["Mon – Fri 6 AM – 6 PM", "Sat & Sun closed"], s: "toronto.ca"},
+  {n: "GFL Mavis", a: "3575 Mavis Rd, Mississauga", p: "905-279-5122", lat: 43.57774, lng: -79.648727, h: ["Mon – Fri open 24 hrs", "Sat 7 AM – 2 PM", "Sun closed"], w: "From the site's provincial approval; call to confirm.", s: "ero.ontario.ca"},
+  {n: "GFL Unwin", a: "400 Unwin Ave, Toronto", p: "416-469-5191", lat: 43.644924, lng: -79.336731, h: ["Listed 4 AM – 8 PM (directory listing)"], w: "Weekend hours not published; call to confirm.", s: "localmint.com"},
+  {n: "Hymus Yard", a: "201 Hymus Rd, Toronto", p: "416-691-2626", lat: 43.720345, lng: -79.280907, h: [NOHRS]},
+  {n: "Ingram T.S.", a: "50 Ingram Dr, North York", p: "416-392-2489", lat: 43.701591, lng: -79.471443, h: ["Mon 6 AM – Sat 12:30 PM: open 24 hrs (pause 11:30 PM–12 AM)", "Sun closed"], s: "toronto.ca"},
+  {n: "Leferink Transfer", a: "57 Armstrong Ave, Georgetown", p: "905-877-1420", lat: 43.656429, lng: -79.903648, h: ["Mon – Fri 8 AM – 4:30 PM", "Sat 9 AM – 3 PM", "Sun closed"], s: "hipinfo.ca"},
+  {n: "Maple Transfer", a: "10525 Keele St, Vaughan", p: "905-832-9334", lat: 43.868111, lng: -79.513756, h: [NOHRS]},
+  {n: "McPherson/UPAK", a: "1740 McPherson Ct, Pickering", p: "416-675-3700 x259", lat: 43.823254, lng: -79.059135, h: [NOHRS]},
+  {n: "Mini Millennium", a: "2440 Beryl Rd, Oakville", p: "800-908-2720", lat: 43.491673, lng: -79.645325, h: [NOHRS]},
+  {n: "Newmarket/Miller", a: "112 Bales Dr E, East Gwillimbury", p: "905-830-5623", lat: 44.0756, lng: -79.396049, h: ["Mon – Fri 6 AM – 5 PM", "Sat, Sun & holidays closed"], w: "Miller says this site isn't open to the public; third parties call 905-475-6356.", s: "millerwaste.ca"},
+  {n: "Scarborough T.S.", a: "1 Transfer Pl, Scarborough", p: "416-392-3019", lat: 43.796207, lng: -79.242645, h: ["Mon – Fri 6 AM – 6 PM", "Sat 7 AM – 12:30 PM", "Sun closed"], s: "toronto.ca"},
+  {n: "Sejj Environmental", a: "117 Toryork Dr, North York", p: "416-748-3606 x129", lat: 43.756451, lng: -79.551872, h: ["Mon – Fri 6 AM – 12 AM", "Sat 6 AM – 3 PM", "Sun closed"], s: "scrapmonster.com"},
+  {n: "Strada Aggregates - Ajax", a: "81 Notion Rd, Ajax", p: "905-686-4539", lat: 43.84494, lng: -79.062111, h: ["Mon – Fri 6:30 AM – 5 PM", "Sat 7 AM – 12 PM"], w: "Company-wide hours; call to confirm this yard.", s: "scrapmonster.com"},
+  {n: "Strada Aggregates - Brampton", a: "120 Wentworth Ct, Brampton", p: "905-793-3275", lat: 43.744999, lng: -79.663254, h: ["Mon – Fri 6:30 AM – 5 PM", "Sat 7 AM – 12 PM"], w: "Company-wide hours; call to confirm this yard.", s: "scrapmonster.com"},
+  {n: "Strada Aggregates - Vaughan", a: "1667 Creditstone Rd, Concord", p: "905-303-8669", lat: 43.82962, lng: -79.518211, h: ["Mon – Fri 6:30 AM – 5 PM", "Sat 7 AM – 12 PM"], w: "Company-wide hours; call to confirm this yard.", s: "scrapmonster.com"},
+  {n: "Tidemore/UPAK", a: "34 Tidemore Ave, Etobicoke", p: "416-675-3700 x281", lat: 43.712654, lng: -79.58461, h: [NOHRS]},
+  {n: "Turcott/Miller", a: "300 Rodick Rd, Markham", p: "905-475-6356", lat: 43.834393, lng: -79.348137, h: ["Mon – Fri 7 AM – 7 PM", "Sat 8 AM – 5 PM", "Sun 10 AM – 3 PM", "Holidays 7 AM – 2 PM"], s: "millerwaste.ca"},
+  {n: "Victoria Park", a: "3350 Victoria Park Ave, Toronto", p: "416-392-3025", lat: 43.803066, lng: -79.337151, h: ["Mon – Fri 6 AM – 6 PM", "Sat & Sun closed"], s: "toronto.ca"},
+  {n: "Waste Connection", a: "650 Creditstone Rd, Vaughan", p: "905-669-1900", lat: 43.805614, lng: -79.520828, h: [NOHRS]},
+  {n: "Wentworth/Draglam", a: "98 Wentworth Ct, Brampton", p: "416-840-4646", lat: 43.745464, lng: -79.665138, h: [NOHRS]},
+  {n: "York1 Medulla", a: "63a Medulla Ave, Etobicoke", p: "416-239-9300", lat: 43.625259, lng: -79.546402, h: ["Mon – Fri 1 AM – 6 PM", "Sat 7 AM – 1 PM", "Sun closed"], s: "york1.com"},
+  {n: "York1 Millwick", a: "48 Millwick Dr, Toronto", p: "416-688-4747", lat: 43.758991, lng: -79.560349, h: ["Mon – Fri 5 AM – 6 PM", "Sat 6 AM – 1 PM", "Sun closed"], s: "york1.com"},
+  {n: "York1 Nugget", a: "300 Nugget Ave, Scarborough", p: "416-297-8697", lat: 43.79641, lng: -79.250923, h: ["Mon – Fri 6 AM – 6 PM", "Sat 6 AM – 1 PM", "After hours: Sun 9 PM – 12 AM, Mon – Fri 12 AM – 6 AM"], s: "york1.com"},
+  {n: "York1 Warren (Whitby)", a: "113 Warren Rd, Whitby", p: "416-688-4747", lat: 43.878216, lng: -78.917786, h: ["Mon – Fri 5 AM – 6 PM", "Sat 7 AM – 12 PM", "Sun closed"], s: "york1.com"}
+];
+const dumpPhoto = d => `https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/static/pin-l+e8710a(${d.lng},${d.lat})/${d.lng},${d.lat},16.3,0/600x260@2x?access_token=${MAPBOX_TOKEN}`;
+const dumpDrive = d => `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}&travelmode=driving`;
+async function openDumps(){
+  const d = $("#dlg"), fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
+  let here = null;
+  const card = (x) => { const km = here ? hav(here, [x.lat, x.lng]) / 1000 : null;
+    return `<div data-q="${esc((x.n + " " + x.a).toLowerCase())}" style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:10px 0;background:var(--card,#fff)">
+      <img src="${esc(dumpPhoto(x))}" alt="Aerial photo of ${esc(x.n)}" loading="lazy" style="display:block;width:100%;height:130px;object-fit:cover;background:#dfe5ee" onerror="this.style.display='none'">
+      <div style="padding:10px 12px">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b style="font-size:17px">${esc(x.n)}</b>${km != null ? `<small style="white-space:nowrap;color:#6b7385">${km < 10 ? km.toFixed(1) : Math.round(km)} km</small>` : ""}</div>
+        <div style="color:#3c4043;margin:2px 0 6px">${esc(x.a)}</div>
+        <div style="font-size:14px;line-height:1.45">${x.h.map(t => `🕒 ${esc(t)}`).join("<br>")}</div>
+        ${x.w ? `<div style="font-size:13px;color:#b06000;margin-top:4px">⚠️ ${esc(x.w)}</div>` : ""}
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <a class="btn" href="${esc(dumpDrive(x))}" target="_blank" rel="noopener" style="flex:1;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
+          <a class="btn" href="tel:${esc(x.p.replace(/\s*x.*$/i, "").replace(/[^\d+]/g, ""))}" style="min-height:46px;text-decoration:none">📞 ${esc(x.p)}</a></div>
+        ${x.s ? `<small style="display:block;color:#9aa0a6;margin-top:6px">Hours from ${esc(x.s)}, checked Dec 11, 2026</small>` : ""}
+      </div></div>`; };
+  const draw = () => {
+    const list = here ? DUMPS.slice().sort((a, b) => hav(here, [a.lat, a.lng]) - hav(here, [b.lat, b.lng])) : DUMPS;
+    $("#dmList").innerHTML = list.map(card).join("");
+    const q = $("#dmQ").value.trim().toLowerCase(); if (q) $("#dmQ").oninput();
+  };
+  $("#dlgBody").innerHTML = `<h3>🏭 Dump Locations</h3>
+    <input id="dmQ" type="search" placeholder="🔍 Search name or address" style="${fld};margin-bottom:4px">
+    <small id="dmSort" style="color:#6b7385">A–Z · finding your location to sort by distance…</small>
+    <div id="dmList" style="max-height:62vh;overflow:auto;margin-top:4px"></div>
+    <footer><button class="btn" id="dmClose">Close</button></footer>`;
+  if (!d.open) d.showModal(); $("#dmClose").onclick = () => d.close();
+  $("#dmQ").oninput = () => { const q = $("#dmQ").value.trim().toLowerCase(); $("#dmList").querySelectorAll("[data-q]").forEach(x => x.style.display = !q || x.dataset.q.includes(q) ? "" : "none"); };
+  draw();
+  try {
+    const pos = await new Promise((res, rej) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(res, rej, {maximumAge: 600000, timeout: 6000}) : rej());
+    if (!d.open || !$("#dmList")) return;
+    here = [pos.coords.latitude, pos.coords.longitude]; draw(); $("#dmSort").textContent = "Nearest first";
+  } catch(e){ const s = $("#dmSort"); if (s) s.textContent = "A–Z"; }
 }
 // 📇 Crew contacts: drivers with routes assigned can reach the other drivers and helpers
 async function openContacts(){
@@ -2656,6 +2728,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
     toast(on ? "Direction arrow on: it shows which way your phone is pointing in Drive" : "Direction arrow off", 3000); return; }
   if (a === "contacts"){ openContacts(); return; }
   if (a === "notify"){ openNotify(); return; }
+  if (a === "dumps"){ openDumps(); return; }
   if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
   if (a === "sections"){ location.reload(); return; }
