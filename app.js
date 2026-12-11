@@ -1049,6 +1049,7 @@ async function getAdminKeys(){
   }
 }
 async function signOutSite(toAdmin){
+  try { await Promise.race([pushUntag(), new Promise(r => setTimeout(r, 2500))]); } catch(e){}   // a shared phone stops getting this driver's notifications
   if (ACCESS && ACCESS.role === "crew" && logUrl()){          // record where they signed out
     toast("Signing out…", 4000);
     const until = Date.now() + 9000;
@@ -1062,9 +1063,15 @@ async function signOutSite(toAdmin){
   location.hash = toAdmin ? "admin" : ""; location.reload();
 }
 
+// A short fingerprint of a run's stops (order, address, notes): the script compares it to tell drivers when their run changed
+function listSig(l){
+  const t = l.places.map(p => [p.name, p.address, noteOf(p), p.lat, p.lng].join("|")).join("~");
+  let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36) + "." + l.places.length;
+}
 // ---------- Publish (admin) ----------
 // Runs tab in the Google Sheet: every run with stops, distance (first to last stop) and driving time
-async function updateRunsSheet(quiet){
+async function updateRunsSheet(quiet, published){
   if (isDispLike()) return;
   if (!ADMIN || !logUrl()) return quiet ? null : toast("Set up the completion log first (File → ⚙ Settings).", 4000);
   if (!quiet) toast("Measuring every run… (about a minute)", 4000);
@@ -1072,10 +1079,10 @@ async function updateRunsSheet(quiet){
   for (const l of S.lists){
     const st = navStops(l).filter(x => x.target);
     let r = null; try { r = await runTime(l); } catch(e){}
-    runs.push({name: l.name, color: l.color, stops: navStops(l).length, dist: r ? Math.round(r.dist) : 0, dur: r ? Math.round(r.dur) : 0});
+    runs.push({name: l.name, color: l.color, stops: navStops(l).length, dist: r ? Math.round(r.dist) : 0, dur: r ? Math.round(r.dur) : 0, sig: listSig(l)});
     if (st.length > 1) await new Promise(res => setTimeout(res, 350));
   }
-  const j = await adminApi("runs.save", {runs});
+  const j = await adminApi("runs.save", {runs, published: published || 0});
   if (j && j.ok){ lsSet("routemaps:runsSheetAt", Date.now()); lsSet("routemaps:runsSig", sig); if (!quiet) toast("✓ Runs tab updated in the spreadsheet", 3500); }
   else if (!quiet) toast(j && j.error === "Unknown action" ? "The Runs tab needs the updated Google Sheet script (Code.gs)." : "Couldn't update the Runs tab: " + apiErr(j), 5000);
 }
@@ -1102,7 +1109,7 @@ async function publishSite(){
   const meta = {id: S.id, title: S.title, publishedAt: now, savedAt: now, layout: S.layout, view: S.view, showLines: S.showLines, config: S.config || {}};
   const files = [["runs.enc", JSON.stringify(runs), "application/json"], ["meta.json", JSON.stringify(meta), "application/json"]];
   if (KEYS_DIRTY) files.push(["keys.enc", await encPack({keys: ak.keys, logKey: ak.logKey}, ak.pw), "application/octet-stream"]);
-  setTimeout(() => updateRunsSheet(true), 4000);
+  setTimeout(() => updateRunsSheet(true, now), 4000);   // also tells drivers whose run changed, once the new files are live
   files.forEach(([n, data, type], i) => setTimeout(() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type})); a.download = n; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); }, i * 700));
   const names = files.map(f => f[0]);
   if (KEYS_DIRTY && logUrl()) RESAVE_DRIVERS = true;
@@ -2225,7 +2232,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2342,6 +2349,99 @@ document.addEventListener("keydown", e => {
 });
 { const tb = document.querySelector('[data-act="truck"]'); if (tb && IS_HELPER) tb.style.display = "none"; if (tb && window.__SECTION === "disposal") tb.textContent = "🚚 Truck"; }
 { const ca = $("#contactsAct"); if (ca && IS_DRIVER) ca.style.display = ""; }
+// 🔔 Notifications (OneSignal): a phone follows its driver (a helper: the drivers they ride with) and gets a notification when the
+// office changes their runs or orders, even with the app closed. iPhone: only once the app is on the home screen.
+const PUSH = {app: "d4b0fe3d-48c1-47c8-8c92-11ee4db5593b", os: null, loading: null};
+const pushOk = () => !!(window.__FROM_SITE && ACCESS && ACCESS.role === "crew" && (IS_DRIVER || IS_HELPER) && "serviceWorker" in navigator && "Notification" in window);
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isHomeApp = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+function pushSdk(){
+  if (PUSH.loading) return PUSH.loading;
+  PUSH.loading = new Promise((res, rej) => {
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async OS => {
+      try { await OS.init({appId: PUSH.app, safari_web_id: "web.onesignal.auto.45da02f8-0e2a-491b-9d85-c6fbaf55a283",
+          serviceWorkerPath: "salt-route-maps/sw.js", serviceWorkerParam: {scope: "/salt-route-maps/"}, autoResubscribe: true});
+        PUSH.os = OS; res(OS); } catch(e){ rej(e); } });
+    const sc = document.createElement("script"); sc.src = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js"; sc.defer = true;
+    sc.onerror = () => rej(new Error("sdk")); document.head.appendChild(sc);
+    setTimeout(() => rej(new Error("timeout")), 20000);
+  });
+  PUSH.loading.catch(() => { PUSH.loading = null; });
+  return PUSH.loading;
+}
+// Tag this phone with the driver ids it should hear about (and drop old ones)
+async function pushTag(test){
+  const OS = await pushSdk();
+  let j = null; try { j = await apiCall({action: "push.ids", pin: ACCESS.pin, test: test ? 1 : 0}, 20000); } catch(e){}
+  if (!j || !j.ids) return j;
+  const want = {}; j.ids.forEach(id => want["d_" + id] = "1");
+  let have = {}; try { have = (await OS.User.getTags()) || {}; } catch(e){}
+  const drop = Object.keys(have).filter(k => /^d_/.test(k) && !(k in want));
+  try { if (drop.length) await OS.User.removeTags(drop); await OS.User.addTags(want); } catch(e){}
+  lsSet("routemaps:pushOn", Date.now());
+  return j;
+}
+async function pushTurnOn(){
+  const OS = await pushSdk();
+  const ok = await OS.Notifications.requestPermission().then(() => OS.Notifications.permission).catch(() => false);
+  if (!ok) return false;
+  await pushTag(false);
+  return true;
+}
+async function pushUntag(){
+  if (!PUSH.os) return;
+  try { const have = (await PUSH.os.User.getTags()) || {}, d = Object.keys(have).filter(k => /^d_/.test(k)); if (d.length) await PUSH.os.User.removeTags(d); } catch(e){}
+  localStorage.removeItem("routemaps:pushOn");
+}
+function openNotify(auto){
+  if (!pushOk()) return toast("Notifications work on the website, for drivers and helpers.", 4000);
+  const d = $("#dlg"), perm = Notification.permission;
+  const done = () => { lsSet("routemaps:pushAsked", Date.now()); d.close(); };
+  if (isIOS() && !isHomeApp()){
+    $("#dlgBody").innerHTML = `<h3>🔔 Notifications</h3><p>On iPhone, notifications only work from the app on your home screen.</p>
+      <p>Tap <b>Share</b> <span style="font-size:18px">⎋</span> at the bottom of Safari, then <b>Add to Home Screen</b>. Open the app from the new icon and turn notifications on there.</p>
+      <footer><button class="btn primary" id="nfOk">OK</button></footer>`;
+    if (!d.open) d.showModal(); $("#nfOk").onclick = done; return;
+  }
+  if (perm === "denied"){
+    $("#dlgBody").innerHTML = `<h3>🔔 Notifications are blocked</h3><p>This phone blocked notifications for the app. Turn them on in the phone's settings (Settings → Notifications, or the site settings in Chrome), then come back here.</p>
+      <footer><button class="btn primary" id="nfOk">OK</button></footer>`;
+    if (!d.open) d.showModal(); $("#nfOk").onclick = done; return;
+  }
+  const on = perm === "granted" && lsGet("routemaps:pushOn");
+  $("#dlgBody").innerHTML = `<h3>🔔 Notifications</h3>
+    <p>${on ? "✅ Notifications are on. You'll get one when the office changes your runs or orders, even with the app closed."
+             : "Get a notification when the office changes your runs or orders, even with the app closed."}</p>
+    <p id="nfMsg" style="min-height:20px;color:#6b7385;font-size:14px"></p>
+    <footer>${on ? `<button class="btn" id="nfTest">Send me a test</button><button class="btn primary" id="nfOk">Close</button>`
+                 : `<button class="btn" id="nfNo">${auto ? "Not now" : "Cancel"}</button><button class="btn primary" id="nfOn">🔔 Turn on</button>`}</footer>`;
+  if (!d.open) d.showModal();
+  const msg = t => { const m = $("#nfMsg"); if (m) m.textContent = t; };
+  if ($("#nfNo")) $("#nfNo").onclick = done;
+  if ($("#nfOk")) $("#nfOk").onclick = done;
+  if ($("#nfOn")) $("#nfOn").onclick = async () => {
+    $("#nfOn").disabled = true; msg("Turning on…");
+    let ok = false; try { ok = await pushTurnOn(); } catch(e){}
+    if (!d.open) return;
+    if (ok){ lsSet("routemaps:pushAsked", Date.now()); toast("🔔 Notifications are on", 3000); openNotify(); }
+    else { $("#nfOn").disabled = false; msg(Notification.permission === "denied" ? "Notifications were blocked. Turn them on in the phone's settings." : "Couldn't turn them on. Check your signal and try again."); }
+  };
+  if ($("#nfTest")) $("#nfTest").onclick = async () => {
+    $("#nfTest").disabled = true; msg("Sending…");
+    let j = null; try { j = await pushTag(true); } catch(e){}
+    msg(j && j.test === "sent" ? "Sent. It should show up in a few seconds." : j && j.error === "wait" ? "Wait a minute before sending another test." : "Couldn't send the test (" + ((j && (j.test || j.error)) || "no signal") + ").");
+    setTimeout(() => { const b = $("#nfTest"); if (b) b.disabled = false; }, 4000);
+  };
+}
+// On start: keep the tags fresh where notifications are on; otherwise offer them once (after sign-in has settled)
+function initPush(){
+  if (!pushOk()) return;
+  const na = $("#notifyAct"); if (na) na.style.display = "";
+  if (Notification.permission === "granted" && lsGet("routemaps:pushOn")){ setTimeout(() => pushTag(false).catch(() => {}), 8000); return; }
+  if (Notification.permission === "default" && !lsGet("routemaps:pushAsked") && (!isIOS() || isHomeApp()))
+    setTimeout(() => { if (!$("#dlg").open && !(typeof NAV !== "undefined" && NAV.on)) openNotify(true); }, 15000);
+}
 // 📇 Crew contacts: drivers with routes assigned can reach the other drivers and helpers
 async function openContacts(){
   if (!IS_DRIVER || !ACCESS || !ACCESS.pin) return;
@@ -2475,6 +2575,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "ui-ptr"){ const on = !uiPref("ptr"); lsSet("routemaps:ui-ptr", on); applyUiPrefs(); if (on) compassStart(); pointMe();
     toast(on ? "Direction arrow on: it shows which way your phone is pointing in Drive" : "Direction arrow off", 3000); return; }
   if (a === "contacts"){ openContacts(); return; }
+  if (a === "notify"){ openNotify(); return; }
   if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
   if (a === "sections"){ location.reload(); return; }
@@ -3569,7 +3670,7 @@ window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) 
     }, 700);
   }
   initCrew(); if (ADMIN && logUrl() && Date.now() - (lsGet("routemaps:runsSheetAt") || 0) > 12 * 36e5) setTimeout(() => updateRunsSheet(true), 20000);   // keep the sheet's Runs tab fresh
-registerSW(); setTimeout(flushLog, 3000);
+registerSW(); setTimeout(flushLog, 3000); try { initPush(); } catch(e){}
   if (!window.EMBEDDED_MAP && !lsGet("routemaps:seen")){ lsSet("routemaps:seen", 1); toast("Tip: File → Import brings in a Google Takeout CSV or KML", 5000); }
 })();
 });

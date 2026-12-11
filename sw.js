@@ -2,6 +2,8 @@
 // The app's own files (index.html, app.js, app.css, i18n.js, boot.js, icons) open instantly from the saved copy and refresh
 // in the background; the app checks for a new version itself and reloads when nothing is in progress.
 // Route data (runs.enc, keys.enc, meta.json) and anything asked for with "no-store"/"reload" always comes from the network first.
+// Push notifications (OneSignal) share this service worker. If the file can't load (offline at first install), the rest still works.
+try { importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"); } catch(e){}
 const V = "rm-v2", DATA = "rm-data-v1", TILES = "rm-tiles-v1", LIBS = "rm-libs-v1", SHELL = "rm-shell-v2";
 const LIB_URLS = ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.css", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
   "https://unpkg.com/leaflet-rotate@0.6.2/dist/leaflet-rotate.js", "https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"];
