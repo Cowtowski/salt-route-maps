@@ -2018,6 +2018,8 @@ const fmtClockT = t => new Date(t).toLocaleTimeString([], {hour: "numeric", minu
 const D_SIZES = ["4", "6", "8", "10", "14", "20", "25", "40", "50"];
 const D_SERVICES = ["Placement", "Pick-Up", "Exchange", "Dump & Return", "Weight & Load"];
 const D_MATERIALS = ["Dirt", "Brick", "Concrete", "Bulk", "Mixed", "Metal/Scrap"];
+const D_COMPANIES = ["East-West", "Black River"];
+const D_WEIGH = ["Pick-Up", "Exchange", "Dump & Return", "Weight & Load"];   // these ask for the weight (optional)
 const D_MIXED = ["Waste", "Inert"];   // Mixed asks which one
 // ---------- W&L (Weight & Load) timer: a button under 📷 on each disposal stop; tap to start, tap to pause, time adds up ----------
 const WLK = "routemaps:wl";
@@ -2081,15 +2083,22 @@ function dispForm(l, places, num, onSave){
       <b>1. Bin size <span class="dreq">*</span></b>${chips("size", D_SIZES, " yd").replace(/<\/div>$/, `<label class="dchip"><input type="radio" name="size" value="Custom"><span>Custom bin size</span></label></div>`)}
       <input id="dfCustom" type="text" inputmode="text" autocomplete="off" placeholder="Custom bin size (e.g. 30 yd)" style="${fld};display:none;margin:-4px 0 12px">
       <b>2. Service <span class="dreq">*</span></b>${chips("svc", D_SERVICES)}
+      <div id="dfWtRow" style="display:none;margin:-6px 0 12px;font-size:14.5px">⚖️ Weight: <b id="dfWtV">not entered</b> · <a href="#" id="dfWtEdit">edit</a> <small style="color:#6b7385">(optional)</small></div>
+      <b>Company <span class="dreq">*</span></b>${chips("co", D_COMPANIES)}
       ${wlMs(wlGet(l, num)) ? `<p style="background:#fff4e5;border:1px solid #f5c98b;border-radius:10px;padding:8px 10px;margin:-4px 0 12px">⏱ W&amp;L timer: <b>${fmtClock(wlMs(wlGet(l, num)))}</b>. Submitting stops it and saves the time.</p>` : ""}
       <b>3. Material <span class="dreq">*</span></b>${chips("mat", D_MATERIALS)}
       <div id="dfMixed" style="display:none;margin:-6px 0 0"><small style="color:#6b7385">Mixed: is it Waste or Inert? <span class="dreq">*</span></small>${chips("mix", D_MIXED)}</div>
       <b>4. Payment (COD)</b> <small style="color:#6b7385">optional</small>
       <div style="position:relative;margin:6px 0 12px"><span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:17px;color:#6b7385">$</span>
         <input id="dfCod" type="text" inputmode="decimal" placeholder="Amount collected" style="${fld};padding-left:26px"></div>
-      <b>5. Bin number <span class="dreq">*</span></b>
+      <b id="dfBinL">5. Bin number <span class="dreq">*</span></b>
       <input id="dfBin" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="Required before you can submit" style="${fld};margin:6px 0 12px">
-      <b>6. Photos <span class="dreq">*</span> and comments</b>
+      <div id="dfBinOutW" style="display:none"><b>Bin Out # <span class="dreq">*</span></b>
+      <input id="dfBinOut" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="Bin you left on site" style="${fld};margin:6px 0 12px"></div>
+      <b>6. Dump Site</b> <small style="color:#6b7385">optional</small>
+      <input id="dfDump" type="text" list="dfDumpL" autocomplete="off" placeholder="Where the load went (pick or type)" style="${fld};margin:6px 0 12px">
+      <datalist id="dfDumpL">${DUMPS.map(x => `<option value="${esc(x.n)}">`).join("")}</datalist>
+      <b>7. Photos <span class="dreq">*</span> and comments</b>
       <div style="display:flex;gap:8px;align-items:center;margin:6px 0"><button type="button" class="btn" id="dfPhoto">📷 Add photos</button><span id="dfPhotoN" style="color:#6b7385;font-size:14px">${photos ? photos + " photo" + (photos === 1 ? "" : "s") + " added" : "At least 1 photo required"}</span></div>
       <textarea id="dfCom" placeholder="Comments for the office (optional)" style="width:100%;box-sizing:border-box;min-height:70px;margin-top:4px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:15px"></textarea>
       <p id="dfMiss" style="color:var(--danger);min-height:20px;margin:8px 0 0;font-size:14px"></p>
@@ -2100,13 +2109,24 @@ function dispForm(l, places, num, onSave){
     if (!val("size")) m.push("bin size"); if (val("size") === "Custom" && !$("#dfCustom").value.trim()) m.push("the custom bin size");
     if (!val("svc")) m.push("service"); if (!val("mat")) m.push("material");
     if (val("mat") === "Mixed" && !val("mix")) m.push("Waste or Inert");
-    if (!$("#dfBin").value.trim()) m.push("bin number"); if (!photos) m.push("a photo"); return m; };
+    if (!val("co")) m.push("company");
+    if (!$("#dfBin").value.trim()) m.push(exch() ? "Bin In #" : "bin number"); if (exch() && !$("#dfBinOut").value.trim()) m.push("Bin Out #");
+    if (!photos) m.push("a photo"); return m; };
+  const exch = () => val("svc") === "Exchange";
+  // Exchange: two bin numbers (in / out). Pick-Up, Exchange, Dump & Return, W&L: ask for the weight (optional)
+  let weight = "";
+  const wtShow = () => { const on = D_WEIGH.includes(val("svc")); $("#dfWtRow").style.display = on ? "" : "none"; $("#dfWtV").textContent = weight || "not entered"; };
+  const askWt = () => askQty("⚖️ Weight", weight, q => { if (q !== null) weight = q; wtShow(); check(); }, "Optional: leave blank if you don't have it");
+  const svcUi = () => { const x = exch(); $("#dfBinL").innerHTML = (x ? "5. Bin In #" : "5. Bin number") + ' <span class="dreq">*</span>'; $("#dfBinOutW").style.display = x ? "" : "none";
+    $("#dfBin").placeholder = x ? "Bin you picked up" : "Required before you can submit"; wtShow(); };
   const check = () => { const m = missing(); $("#dfGo").disabled = !!m.length; $("#dfMiss").textContent = m.length ? "Still needed: " + m.join(", ") + "." : ""; };
   f.querySelectorAll("input[name=size]").forEach(r => r.onchange = () => { const o = $("#dfCustom"), on = val("size") === "Custom"; o.style.display = on ? "" : "none"; if (on) o.focus(); check(); });
   f.querySelectorAll("input[name=mat]").forEach(r => r.onchange = () => { $("#dfMixed").style.display = val("mat") === "Mixed" ? "" : "none"; check(); });
+  f.querySelectorAll("input[name=svc]").forEach(r => r.addEventListener("change", () => { svcUi(); if (D_WEIGH.includes(val("svc"))) askWt(); }));
+  $("#dfWtEdit").onclick = e => { e.preventDefault(); askWt(); };
   // W&L timer was used on this stop → Weight & Load is picked for Service (the driver can still change it)
   if (wlMs(wlGet(l, num))){ const r = f.querySelector('input[name=svc][value="Weight &amp; Load"], input[name=svc][value="Weight & Load"]'); if (r) r.checked = true; }
-  f.addEventListener("input", check); f.addEventListener("change", check); check();
+  f.addEventListener("input", check); f.addEventListener("change", check); svcUi(); check();
   $("#dfPhoto").onclick = () => takePhoto(l, p0, num, n => { photos += n; $("#dfPhotoN").textContent = photos + " photo" + (photos === 1 ? "" : "s") + " added"; check(); });
   $("#dfCancel").onclick = () => d.close();
   f.onsubmit = e => {
@@ -2116,10 +2136,12 @@ function dispForm(l, places, num, onSave){
     { const c = lsGet("routemaps:dphotos") || {}; delete c[phKey]; lsSet("routemaps:dphotos", c); }   // next submit for this stop needs its own photo
     const wl = wlTake(l, num), wlTxt = wl ? svcDur(wl) : "";
     document.querySelectorAll(".wlbtn").forEach(x => { const f2 = findPlace(x.dataset.wl); if (f2 && f2.list.id === l.id && stopNum(f2.place, f2.index) === num) x.outerHTML = wlBtnHtml(l, num, x.id === "nvWL" ? `type="button" class="btn wlbtn" id="nvWL" data-wl="${x.dataset.wl}"` : `type="button" class="wlbtn" data-wl="${x.dataset.wl}"`); });
-    const cod = $("#dfCod").value.trim().replace(/[^0-9.]/g, ""), bin = $("#dfBin").value.trim();
+    const cod = $("#dfCod").value.trim().replace(/[^0-9.]/g, ""), bin = $("#dfBin").value.trim(), binOut = svc === "Exchange" ? $("#dfBinOut").value.trim() : "";
+    const dump = $("#dfDump").value.trim(), co = val("co"), wt = D_WEIGH.includes(svc) ? weight : "";
     d.close();
-    const det = {work: svc + " · " + size + " · Bin " + bin + (wlTxt ? " · W&L " + wlTxt : ""), missed: "", materials: mat + (cod ? " · COD $" + cod : ""), comment: $("#dfCom").value.trim(),
-      disp: {dService: svc, dSize: size, dBin: bin, dMaterial: mat, dCod: cod, dWL: wlTxt}};
+    const det = {work: svc + " · " + size + (binOut ? " · Bin In " + bin + " / Out " + binOut : " · Bin " + bin) + (wt ? " · Weight " + wt : "") + (dump ? " · Dump: " + dump : "") + " · " + co + (wlTxt ? " · W&L " + wlTxt : ""),
+      missed: "", materials: mat + (cod ? " · COD $" + cod : ""), comment: $("#dfCom").value.trim(),
+      disp: {dService: svc, dSize: size, dBin: bin, dBinOut: binOut, dDump: dump, dWeight: wt, dCompany: co, dMaterial: mat, dCod: cod, dWL: wlTxt}};
     if (t0){ const t1 = Date.now(), tp = lsGet("routemaps:timerPos") || {}, k = tKey(l, num);
       Object.assign(det, {start: t0, stop: t1, service: svcDur(t1 - t0), startPos: tp[k] || null}); delete tp[k]; lsSet("routemaps:timerPos", tp); timerClear(l, num); }
     onSave(det);
@@ -2193,13 +2215,13 @@ function doneForm(l, places, num, onSave){
   };
 }
 // Small "How much?" box over the open form; the text field brings up the full keyboard
-function askQty(label, val, done){
+function askQty(label, val, done, sub){
   const host = $("#dlg").open ? $("#dlg") : document.body;
   const old = document.getElementById("qtyAsk"); if (old) old.remove();
   const ov = document.createElement("div"); ov.id = "qtyAsk";
   ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
   ov.innerHTML = `<form style="background:#fff;border-radius:18px;padding:16px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
-      <b style="font-size:18px">${esc(label)}</b><div style="color:#6b7385;margin:4px 0 10px">Quantity</div>
+      <b style="font-size:18px">${esc(label)}</b><div style="color:#6b7385;margin:4px 0 10px">${esc(sub || "Quantity")}</div>
       <input type="text" inputmode="text" autocomplete="off" enterkeyhint="done" style="width:100%;box-sizing:border-box;font-size:20px;padding:12px;border:1.5px solid #c4c9d4;border-radius:12px">
       <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">OK</button></div></form>`;
   host.appendChild(ov);
@@ -2443,7 +2465,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 o";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 p";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
