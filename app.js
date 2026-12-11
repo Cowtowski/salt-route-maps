@@ -2440,10 +2440,13 @@ async function loadProgress(){
 
 // ---------- Routing: Mapbox (live traffic) first, then the two free servers, then Google Maps ----------
 const ROUTERS = ["https://router.project-osrm.org", "https://routing.openstreetmap.de/routed-car"];
+// Toll roads: avoided unless the driver turns on "Tolls" in Drive mode (kept on this phone)
+const tollsOk = () => lsGet("routemaps:tolls") === true;
+const noToll = path => tollsOk() ? path : path + (path.includes("?") ? "&" : "?") + "exclude=toll";
 // Mapbox answers in the same shape as the free servers. Its live-traffic profile takes A→B routes (2 points), which is what Drive mode asks for.
 const mbUrl = path => { const m = /^\/route\/v1\/driving\/([^?]+)\?(.*)$/.exec(path); if (!m || m[1].split(";").length !== 2) return "";
   const extra = /steps=true/.test(m[2]) ? "&voice_instructions=true&banner_instructions=true&voice_units=metric&annotations=congestion" : "";
-  return "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/" + m[1] + "?" + m[2] + extra + (window.__LANG === "es" ? "&language=es" : "") + "&access_token=" + MAPBOX_TOKEN; };
+  return "https://api.mapbox.com/directions/v5/mapbox/driving-traffic/" + m[1] + "?" + m[2] + extra + (tollsOk() ? "" : "&exclude=toll") + (window.__LANG === "es" ? "&language=es" : "") + "&access_token=" + MAPBOX_TOKEN; };
 // Ask Mapbox first; the main free server joins after 1.5 s and the backup after 3 s (or straight away if Mapbox can't be used).
 // First good answer wins and the rest are cancelled.
 async function osrm(path, ms = 7000){
@@ -2458,7 +2461,8 @@ async function osrm(path, ms = 7000){
     catch(e){ clearTimeout(t); rej(e); }
   }, delay));
   const mb = !MB_OFF && MAPBOX_TOKEN ? mbUrl(path) : "", gap = mb ? 1500 : 0;
-  const tries = (mb ? [one(mb, 0, true)] : []).concat(ROUTERS.map((b, i) => one(b + path, gap + i * 1500)));
+  const tries = (mb ? [one(mb, 0, true)] : []).concat(ROUTERS.map((b, i) => one(b + noToll(path), gap + i * 1500)));
+  if (!tollsOk()) tries.push(one(ROUTERS[0] + path, gap + 4500));   // last resort if no toll-free route comes back
   try { const j = await Promise.any(tries); return j; }
   catch(e){ throw new Error("No route"); }
   finally { ctrls.done = true; ctrls.forEach(c => { try { c.abort(); } catch(e){} }); }
@@ -2502,7 +2506,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 t";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 u";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3921,7 +3925,7 @@ function setTop(html){ if (NAV.topHtml !== html){ NAV.topHtml = html; $("#navTop
 function navBottom(s, meta, extra=""){
   const st = navStops(NAV.list), doneN = getDone(NAV.list).size;
   const sv = NAV.sv && NAV.sv.get(s.num);
-  const key = [NAV.idx, s.num, !!NAV.arrivedAt, doneN, NAV.follow, NAV.voice, extra, !!sv, timerGet(NAV.list, s.num) ? 1 : 0, JSON.stringify(s.places.map(q => wdState(NAV.list, s.num, q.name)))].join("|");
+  const key = [NAV.idx, s.num, !!NAV.arrivedAt, doneN, NAV.follow, NAV.voice, extra, !!sv, timerGet(NAV.list, s.num) ? 1 : 0, tollsOk() ? "T" : "", JSON.stringify(s.places.map(q => wdState(NAV.list, s.num, q.name)))].join("|");
   const metaHtml = m => [...String(m || "").split(" · ").filter(Boolean), `Stop ${NAV.idx+1} of ${st.length}`, `${doneN} done`].map(x => `<span>${esc(x)}</span>`).join("");
   if (NAV.botKey === key && $("#nvMeta")){ const m = metaHtml(meta); if (NAV.metaHtml !== m){ NAV.metaHtml = m; $("#nvMeta").innerHTML = m; metaWrap(); } return; }
   NAV.metaHtml = metaHtml(meta);
@@ -3932,13 +3936,16 @@ function navBottom(s, meta, extra=""){
     ${extra}
     ${NAV.arrivedAt ? "" : workRows(s)}
     <div class="nav-btns">
-      <button class="btn" id="nvPrev" title="Previous stop">◀ Go Back</button>
-      <button class="btn" id="nvSkip">Skip ▶</button>
+      <button class="btn" id="nvPrev" title="Previous stop" aria-label="Previous stop">◀</button>
+      <button class="btn" id="nvSkip" title="Next stop" aria-label="Next stop">▶</button>
+      <button class="btn${tollsOk() ? " on" : ""}" id="nvToll" title="Use toll roads" aria-pressed="${tollsOk()}">${tollsOk() ? "✓ " : ""}Tolls</button>
       <button class="btn" id="nvCenter" title="Recenter (and turn on the compass)">◎</button>
       <button class="btn" id="nvVoice">${NAV.voice ? "🔊" : "🔇"}</button>
       <button class="btn danger" id="nvEnd">End</button>
     </div>`;
   $("#nvPrev").onclick = () => goStop(-1); $("#nvSkip").onclick = () => goStop(1);
+  $("#nvToll").onclick = () => { lsSet("routemaps:tolls", !tollsOk()); NAV.cache = {}; NAV.route = null; NAV.botKey = null; drawNav();
+    toast(tollsOk() ? "Tolls on: routes can use toll roads" : "Tolls off: avoiding toll roads"); navUI("Getting directions…"); fetchRoute(); };
   $("#nvCenter").onclick = () => { if (uiPref("ptr")) compassStart(); NAV.follow = true; NAV.pos && map.setView([NAV.pos.lat, NAV.pos.lng], 17); update(); };
   $("#nvVoice").onclick = () => { NAV.voice = !NAV.voice; lsSet("routemaps:voice", NAV.voice); if (!NAV.voice) try{speechSynthesis.cancel();}catch(e){} else { unlockSpeech(); say("Voice on"); } update(); };
   $("#nvEnd").onclick = stopNav;
