@@ -612,7 +612,7 @@ function placeCard(l,p,i,others){
           if (!isDispLike() && !t0 && stopAnyDone(l, num0)) return `<button class="donebtn playsub resv" data-resv="${esc(l.name)}" data-resvnum="${esc(num0)}" title="Reservice this property"><i>↻</i>Re-<br>Service</button>`;
           return isDone && !t0 && isDispLike() ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
-            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() && !isDone ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
+            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
       </div>
     </div>
     ${editing ? `<form class="edit" data-form="${p.id}">
@@ -2554,7 +2554,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 z2";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 z3";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
