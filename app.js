@@ -1811,46 +1811,51 @@ function markDone(l, p, i, on, det){
   if (on) logEvent("done", l, p, num, "", det || {});
   return on;
 }
-// ---------- Work already done on a property this storm (every driver, from the office log + this phone) ----------
-// Each scope item someone recorded as done shows as done for everyone; the rest shows as "Not done yet".
-const WD = {map: {}, t: 0, busy: false};
+// ---------- Work already done on a property this storm (every driver on the run, kept in step every 15 s) ----------
+// Each scope item someone recorded as done shows as done for everyone; the rest is the checklist still to do.
+// Phones only ask about their own runs, the script only answers for runs that changed, and nothing refreshes in Drive mode.
+const WD = {map: {}, raw: {}, have: {}, busy: false, onChange: null};
 const wdNorm = t => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
-const wdWho = (r) => { const n = String(r.driver || "").trim().split(/\s+/)[0] || "a driver"; return n + " " + fmtT(r.t); };
-function wdBuild(rows){
-  const m = {}, add = r => { if (!r.work) return; const k = r.run + "|" + r.stop, e = m[k] = m[k] || {};
-    String(r.work).split(";").map(x => x.trim()).filter(Boolean).forEach(it => { const n = wdNorm(it); if (!e[n] || r.t < e[n].t) e[n] = {t: r.t, by: wdWho(r)}; }); };
-  rows.forEach(add);
-  const since = Date.now() - stormHours() * 3600e3, cut = cutoff(since, rows);
-  (lsGet("routemaps:wdLocal") || []).filter(r => r.t >= cut).forEach(add);   // this phone's own submits show straight away
+const wdCut = () => Math.max(Date.now() - stormHours() * 3600e3, lsGet("routemaps:stormReset") || 0);
+function wdBuild(){
+  const m = {}, cut = wdCut(), add = (run, stop, work, t) => { if (!work || t < cut) return; const e = m[run + "|" + stop] = m[run + "|" + stop] || {};
+    String(work).split(";").map(x => x.trim()).filter(Boolean).forEach(it => { e[wdNorm(it)] = 1; }); };
+  Object.keys(WD.raw).forEach(run => (WD.raw[run] || []).forEach(x => add(run, x.s, x.w, x.t)));
+  (lsGet("routemaps:wdLocal") || []).forEach(r => add(r.run, r.stop, r.work, r.t));   // this phone's own submits show straight away
   return m;
 }
-async function wdRefresh(force){
-  if (isDispLike() || !logUrl() || !CREW_PW || WD.busy) return;
-  if (!force && Date.now() - WD.t < 60000) return;
-  WD.busy = true; WD.t = Date.now();
+function wdApply(){
+  const m = wdBuild(); if (JSON.stringify(m) === JSON.stringify(WD.map)) return;
+  WD.map = m; renderSide();
+  if (WD.onChange) try { WD.onChange(); } catch(e){}
+}
+async function wdPoll(){
+  if (isDispLike() || WD.busy || document.hidden || (typeof NAV !== "undefined" && NAV.on)) return;
+  if (!S.lists.length || !logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin))) return;   // no runs on this phone: nothing to check
+  WD.busy = true;
   try {
-    const since = Date.now() - stormHours() * 3600e3, rows = await fetchLog(since); if (!rows) return;
-    const cut = cutoff(since, rows); WD.rows = rows.filter(r => r.event === "done" && r.t >= cut); const m = wdBuild(WD.rows);
-    if (JSON.stringify(m) !== JSON.stringify(WD.map)){ WD.map = m; renderSide(); if (typeof NAV !== "undefined" && NAV.on){ NAV.botKey = null; try { drawNav(); } catch(e){} } }
+    let j = null; try { j = await apiCall({action: "work.get", key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined, runs: S.lists.map(l => l.name), have: WD.have}, 10000); } catch(e){}
+    if (!j || !j.ok) return;
+    Object.keys(j.runs || {}).forEach(r => { WD.raw[r] = j.runs[r]; WD.have[r] = (j.t || {})[r] || Date.now(); });
+    wdApply();
   } finally { WD.busy = false; }
 }
 function wdLocalAdd(l, num, work){
   if (!work) return; const a = (lsGet("routemaps:wdLocal") || []).filter(r => Date.now() - r.t < 48 * 3600e3);
-  a.push({run: l.name, stop: String(num), work, t: Date.now(), driver: (ACCESS && ACCESS.name) || (lsGet("routemaps:driver") || {}).name || "You"});
-  lsSet("routemaps:wdLocal", a); WD.map = wdBuild(WD.rows || []); WD.t = 0; setTimeout(() => wdRefresh(true), 3000);
+  a.push({run: l.name, stop: String(num), work, t: Date.now()}); lsSet("routemaps:wdLocal", a); wdApply();
 }
 const wdState = (l, num) => WD.map[l.name + "|" + num] || {};
-// Under the salt box count: what's done (and by whom) and what still needs doing
+// Under the salt box count: the scope as a checklist (done items ticked, the rest still to do)
 function wdHtml(l, num){
   if (isDispLike()) return "";
   const items = scopeItems(l.places.filter((q, k) => String(stopNum(q, k)) === String(num))); if (!items.length) return "";
-  const st = wdState(l, num), done = items.filter(t => st[wdNorm(t)]), left = items.filter(t => !st[wdNorm(t)]);
-  return (done.length ? `<div class="wdone">✓ Done: ${done.map(t => esc(t) + ` <small>(${esc(st[wdNorm(t)].by)})</small>`).join(", ")}</div>` : "")
-    + (left.length ? `<div class="wleft">⏳ Not done yet: ${left.map(esc).join(", ")}</div>` : `<div class="wdone"><b>✓ All work done</b></div>`);
+  const st = wdState(l, num), left = items.filter(t => !st[wdNorm(t)]).length;
+  return `<div class="wchk"><div class="wchk-h">${left ? `⏳ Not done yet (${left} of ${items.length})` : "✓ All work done"}</div>`
+    + items.map(t => st[wdNorm(t)] ? `<div class="wci on">☑ <s>${esc(t)}</s></div>` : `<div class="wci">☐ ${esc(t)}</div>`).join("") + `</div>`;
 }
-setTimeout(() => wdRefresh(true), 4000);
-setInterval(() => { if (!document.hidden) wdRefresh(false); }, 60000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) wdRefresh(false); });
+setTimeout(wdPoll, 2500);
+setInterval(wdPoll, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) wdPoll(); });
 // ---------- Completion form: scope of work, materials, comments ----------
 const MATERIALS = ["Bulk Salt Used", "Salt Bags Used", "Ice Melt Bags Used", "Salt Box Empty/Needs Re-fill", "Re-filled Salt Box"];
 // "#4 - Driveway; Parking; Walkways Notes: Salt Required" -> ["Driveway", "Parking", "Walkways"]
@@ -2087,8 +2092,8 @@ function doneForm(l, places, num, onSave){
   // Work already done this storm: ticked, greyed out and locked so nobody records it twice
   const lockDone = () => { const db = doneBy(); $("#dfForm").querySelectorAll("input[name=work]").forEach(b => { const v = db[+b.value]; if (!v) return;
       b.checked = true; b.disabled = true; const lab = b.closest("label"); lab.classList.add("dfdone"); lab.style.cursor = "default";
-      const sp = b.nextElementSibling; if (!sp.querySelector("small")) sp.insertAdjacentHTML("beforeend", ` <small>· done by ${esc(v.by)}</small>`); }); };
-  lockDone(); wdRefresh(true).then(() => { if ($("#dfForm")) lockDone(); });
+      const sp = b.nextElementSibling; if (!sp.querySelector("small")) sp.insertAdjacentHTML("beforeend", ` <small>· already done</small>`); }); };
+  lockDone(); WD.onChange = () => { if ($("#dfForm")) lockDone(); else WD.onChange = null; }; wdPoll();
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]:not(:disabled)")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
   // A photo is required for every submit (photos taken from the 📷 button count too)
@@ -2361,7 +2366,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3565,6 +3570,7 @@ async function startNav(l){
 }
 function stopNav(){
   try { geofenceEnd(); } catch(e){}
+  setTimeout(() => wdPoll(), 800);   // catch up on work other drivers recorded while this phone was in Drive
   setTimeout(glRestyle, 0);   // back to the normal Mapbox map once navmode is off
   if (RELOAD_AFTER_NAV){ setTimeout(() => location.reload(), 800); }
   NAV.on = false; if (NAV.watch != null) navigator.geolocation.clearWatch(NAV.watch); NAV.watch = null;
