@@ -454,8 +454,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------- sidebar ----------
 let sortables = [];
+// Layout follows the device: phones/tablets open in Mobile, computers in Desktop. A pick from the menu is kept on this device only.
+function deviceLayout(){
+  const small = Math.min(screen.width, screen.height) < 768;
+  const touchOnly = matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+  const mobUA = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);   // iPadOS says "Mac"
+  return small || touchOnly || mobUA ? "mobile" : "desktop";
+}
 function applyLayout(){
-  const mode = S.layout || "mobile";
+  const pick = lsGet("routemaps:layout"), mode = ["desktop", "mobile", "auto"].includes(pick) ? pick : deviceLayout();
   document.body.classList.toggle("lay-desktop", mode === "desktop");
   document.body.classList.toggle("lay-mobile", mode === "mobile");
   // On a phone, "Desktop" shows the full desktop page (like the browser's "Desktop site" option)
@@ -1786,6 +1793,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   if (ACCESS && ACCESS.role === "crew" && ACCESS.pin) e.pin = ACCESS.pin;
   if (isDispLike()) e.section = window.__SECTION;   // goes on the "Disposal <date>" / "Commercial <date>" tab
   if (extra.disp) Object.assign(e, extra.disp);
+  if (extra.draft){ e.draft = extra.draft; e.draftT = extra.draftT || ""; }   // Disposal "Save for later": one "In progress" row, replaced on submit
   if (extra.comm) Object.assign(e, extra.comm);                  // commercial: lifts, bags                  // bin size, service, bin #, material, COD
   { const sh = extra.shift || lsGet(SHIFT); if (sh){ e.shT = sh.t; e.shLat = sh.lat; e.shLng = sh.lng; } }   // "Shift start: map"
   if (extra.startPos){ e.stLat = extra.startPos.lat; e.stLng = extra.startPos.lng; }
@@ -2083,7 +2091,6 @@ function dispForm(l, places, num, onSave){
       <input id="dfCustom" type="text" inputmode="text" autocomplete="off" placeholder="Custom bin size (e.g. 30 yd)" style="${fld};display:none;margin:-4px 0 12px">
       <b>2. Service <span class="dreq">*</span></b>${chips("svc", D_SERVICES)}
       <b>Company <span class="dreq">*</span></b>${chips("co", D_COMPANIES)}
-      <div style="display:flex;align-items:center;gap:10px;margin:-4px 0 12px"><button type="button" class="btn" id="dfWtEdit">⚖️ Dump Weight</button><span id="dfWtV" style="color:#6b7385;font-size:14.5px">optional</span></div>
       ${wlMs(wlGet(l, num)) ? `<p style="background:#fff4e5;border:1px solid #f5c98b;border-radius:10px;padding:8px 10px;margin:-4px 0 12px">⏱ W&amp;L timer: <b>${fmtClock(wlMs(wlGet(l, num)))}</b>. Submitting stops it and saves the time.</p>` : ""}
       <b>3. Material <span class="dreq">*</span></b>${chips("mat", D_MATERIALS)}
       <div id="dfMixed" style="display:none;margin:-6px 0 0"><small style="color:#6b7385">Mixed: is it Waste or Inert? <span class="dreq">*</span></small>${chips("mix", D_MIXED)}</div>
@@ -2097,6 +2104,7 @@ function dispForm(l, places, num, onSave){
       <b>6. Dump Site</b> <small style="color:#6b7385">optional</small>
       <input id="dfDump" type="text" list="dfDumpL" autocomplete="off" placeholder="Where the load went (pick or type)" style="${fld};margin:6px 0 12px">
       <datalist id="dfDumpL">${DUMPS.map(x => `<option value="${esc(x.n)}">`).join("")}</datalist>
+      <div style="display:flex;align-items:center;gap:10px;margin:-4px 0 12px"><button type="button" class="btn" id="dfWtEdit">⚖️ Dump Weight</button><span id="dfWtV" style="color:#6b7385;font-size:14.5px">optional</span></div>
       <b>7. Photos <span class="dreq">*</span> and comments</b>
       <div style="display:flex;gap:8px;align-items:center;margin:6px 0"><button type="button" class="btn" id="dfPhoto">📷 Add photos</button><button type="button" class="btn" id="dfTicket">🧾 Take Photo of Dump Ticket</button></div>
       <div style="margin:0 0 6px"><span id="dfTicketN" style="color:#6b7385;font-size:14px"></span> <span id="dfPhotoN" style="color:#6b7385;font-size:14px">${photos ? photos + " photo" + (photos === 1 ? "" : "s") + " added" : "At least 1 photo required"}</span></div>
@@ -2107,8 +2115,15 @@ function dispForm(l, places, num, onSave){
   const f = $("#dfForm"), val = n => (f.querySelector(`input[name=${n}]:checked`) || {}).value || "";
   // Saved progress: drivers rarely have everything at once, so whatever's filled in is kept on the phone until they submit
   const DRK = "routemaps:dispDraft", drAll = () => lsGet(DRK) || {}, TXT = ["dfCustom", "dfCod", "dfBin", "dfBinOut", "dfDump", "dfCom"];
-  const drSave = () => { const a = drAll(), x = {t: Date.now(), weight}; ["size", "svc", "co", "mat", "mix"].forEach(n => x[n] = val(n)); TXT.forEach(id => x[id] = $("#" + id).value);
-    a[phKey] = x; lsSet(DRK, a); };
+  const drSave = () => { const a = drAll(), o = a[phKey] || {}, x = {t: Date.now(), weight, did: o.did || "", dt: o.dt || 0}; ["size", "svc", "co", "mat", "mix"].forEach(n => x[n] = val(n)); TXT.forEach(id => x[id] = $("#" + id).value);
+    a[phKey] = x; lsSet(DRK, a); return x; };
+  // What's filled in so far, as a one-line summary for the office's "In progress" row
+  const partial = () => { const cs = $("#dfCustom").value.trim(), sz = val("size") === "Custom" ? (cs ? cs + " (custom)" : "") : val("size") ? val("size") + " yd" : "";
+    const b1 = $("#dfBin").value.trim(), b2 = exch() ? $("#dfBinOut").value.trim() : "", dump = $("#dfDump").value.trim(), cod = $("#dfCod").value.trim().replace(/[^0-9.]/g, "");
+    const mat = val("mat") === "Mixed" ? "Mixed" + (val("mix") ? " – " + val("mix") : "") : val("mat");
+    const bits = [val("svc"), sz, exch() ? (b1 || b2 ? "Bin In " + (b1 || "?") + " / Out " + (b2 || "?") : "") : b1 ? "Bin " + b1 : "", weight ? "Dump weight " + weight : "", dump ? "Dump: " + dump : "", val("co")].filter(Boolean);
+    return {work: "📝 Saved for later: " + (bits.join(" · ") || "nothing filled in yet"), missed: missing().join(", "), materials: mat + (cod ? (mat ? " · " : "") + "COD $" + cod : ""), comment: $("#dfCom").value.trim(),
+      disp: {dService: val("svc"), dSize: sz, dBin: b1, dBinOut: b2, dDump: dump, dWeight: weight, dCompany: val("co"), dMaterial: mat, dCod: cod}}; };
   const drClear = () => { const a = drAll(); delete a[phKey]; lsSet(DRK, a); };
   let weight = "";
   const missing = () => { const m = [];
@@ -2136,7 +2151,10 @@ function dispForm(l, places, num, onSave){
       $("#dfCustom").style.display = val("size") === "Custom" ? "" : "none"; $("#dfMixed").style.display = val("mat") === "Mixed" ? "" : "none";
       $("#dfMiss").insertAdjacentHTML("beforebegin", `<p style="background:#e8f0fe;border:1px solid #c6dafc;border-radius:10px;padding:8px 10px;margin:8px 0 0;font-size:14px">📝 Your saved progress from ${fmtClockT(x.t)} is filled in.</p>`); } }
   f.addEventListener("input", drSave); f.addEventListener("change", drSave);
-  $("#dfSave").onclick = () => { drSave(); d.close(); toast("💾 Saved. Open Submit Work again to finish it."); renderSide(); };
+  $("#dfSave").onclick = () => {
+    const x = drSave(); if (!x.did){ x.did = uid() + uid(); x.dt = Date.now(); const a = drAll(); a[phKey] = x; lsSet(DRK, a); }
+    logEvent("progress", l, p0, num, "", {...partial(), draft: x.did, draftT: x.dt, noGps: false});   // the office sees it as "In progress"
+    d.close(); toast("💾 Saved and sent to the office. Open Submit Work again to finish it."); renderSide(); };
   let tickets = (lsGet("routemaps:dtickets") || {})[phKey] || 0;
   const tkTxt = () => { $("#dfTicketN").textContent = tickets ? "🧾 " + tickets + " dump ticket photo" + (tickets === 1 ? "" : "s") + " ·" : ""; }; tkTxt();
   $("#dfTicket").onclick = () => takePhoto(l, p0, num, n => { tickets += n; tkTxt(); }, "ticket");
@@ -2149,6 +2167,7 @@ function dispForm(l, places, num, onSave){
     e.preventDefault(); const m = missing(); if (m.length){ check(); return; }
     const cs = $("#dfCustom").value.trim(), size = val("size") === "Custom" ? cs + (/^\d+(\.\d+)?$/.test(cs) ? " yd" : "") + " (custom)" : val("size") + " yd";
     const svc = val("svc"), mat = val("mat") === "Mixed" ? "Mixed – " + val("mix") : val("mat");
+    const dr0 = drAll()[phKey] || {};
     { const c = lsGet("routemaps:dphotos") || {}; delete c[phKey]; lsSet("routemaps:dphotos", c); const c2 = lsGet("routemaps:dtickets") || {}; delete c2[phKey]; lsSet("routemaps:dtickets", c2); }   // next submit for this stop needs its own photo
     drClear();
     const wl = wlTake(l, num), wlTxt = wl ? svcDur(wl) : "";
@@ -2159,6 +2178,7 @@ function dispForm(l, places, num, onSave){
     const det = {work: svc + " · " + size + (binOut ? " · Bin In " + bin + " / Out " + binOut : " · Bin " + bin) + (wt ? " · Dump weight " + wt : "") + (tickets ? " · 🧾 ticket" : "") + (dump ? " · Dump: " + dump : "") + " · " + co + (wlTxt ? " · W&L " + wlTxt : ""),
       missed: "", materials: mat + (cod ? " · COD $" + cod : ""), comment: $("#dfCom").value.trim(),
       disp: {dService: svc, dSize: size, dBin: bin, dBinOut: binOut, dDump: dump, dWeight: wt, dCompany: co, dMaterial: mat, dCod: cod, dWL: wlTxt}};
+    if (dr0.did){ det.draft = dr0.did; det.draftT = dr0.dt; }   // replaces the "In progress" row
     if (t0){ const t1 = Date.now(), tp = lsGet("routemaps:timerPos") || {}, k = tKey(l, num);
       Object.assign(det, {start: t0, stop: t1, service: svcDur(t1 - t0), startPos: tp[k] || null}); delete tp[k]; lsSet("routemaps:timerPos", tp); timerClear(l, num); }
     onSave(det);
@@ -2482,7 +2502,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 r";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 t";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2938,7 +2958,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "crew-in") crewSignIn();
   if (a === "crew-out") crewSignOut();
   if (a === "progress" && ADMIN) showProgress();
-  if (a.startsWith("lay-")){ const mode = a.slice(4); commit(() => { S.layout = mode; }, {view: true}); applyLayout(); toast(mode === "auto" ? "Layout: fits the screen" : "Layout: " + mode + " (this file opens this way)"); }
+  if (a.startsWith("lay-")){ const mode = a.slice(4); lsSet("routemaps:layout", mode); applyLayout(); toast(mode === "auto" ? "Layout: fits the screen (this device)" : "Layout: " + mode + " (this device)"); }
 });
 
 // ---------- export ----------
