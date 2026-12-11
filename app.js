@@ -2290,7 +2290,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-11 h";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2534,7 +2534,7 @@ const DUMPS = [
   {n: "Disco Transfer Station", a: "120 Disco Rd, Etobicoke", p: "416-392-2292", lat: 43.701832, lng: -79.602852, h: ["Mon – Fri 6 AM – 6 PM", "Sat & Sun closed"], s: "toronto.ca"},
   {n: "GFL Mavis", a: "3575 Mavis Rd, Mississauga", p: "905-279-5122", lat: 43.57774, lng: -79.648727, h: ["Mon – Fri open 24 hrs", "Sat 7 AM – 2 PM", "Sun closed"], w: "From the site's provincial approval; call to confirm.", s: "ero.ontario.ca"},
   {n: "GFL Unwin", a: "400 Unwin Ave, Toronto", p: "416-469-5191", lat: 43.644924, lng: -79.336731, h: ["Listed 4 AM – 8 PM (directory listing)"], w: "Weekend hours not published; call to confirm.", s: "localmint.com"},
-  {n: "Hymus Yard", a: "201 Hymus Rd, Toronto", p: "416-691-2626", lat: 43.720345, lng: -79.280907, h: [NOHRS]},
+  {n: "Hymus Yard", a: "201 Hymus Rd, Toronto", p: "416-691-2626", lat: 43.720345, lng: -79.280907, h: [], bare: true},
   {n: "Ingram T.S.", a: "50 Ingram Dr, North York", p: "416-392-2489", lat: 43.701591, lng: -79.471443, h: ["Mon 6 AM – Sat 12:30 PM: open 24 hrs (pause 11:30 PM–12 AM)", "Sun closed"], s: "toronto.ca"},
   {n: "Leferink Transfer", a: "57 Armstrong Ave, Georgetown", p: "905-877-1420", lat: 43.656429, lng: -79.903648, h: ["Mon – Fri 8 AM – 4:30 PM", "Sat 9 AM – 3 PM", "Sun closed"], s: "hipinfo.ca"},
   {n: "Maple Transfer", a: "10525 Keele St, Vaughan", p: "905-832-9334", lat: 43.868111, lng: -79.513756, h: [NOHRS]},
@@ -2563,11 +2563,11 @@ async function openDumps(){
   let here = null;
   const card = (x) => { const km = here ? hav(here, [x.lat, x.lng]) / 1000 : null;
     return `<div data-q="${esc((x.n + " " + x.a).toLowerCase())}" style="border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:10px 0;background:var(--card,#fff)">
-      <img src="${esc(dumpPhoto(x))}" alt="Aerial photo of ${esc(x.n)}" loading="lazy" style="display:block;width:100%;height:130px;object-fit:cover;background:#dfe5ee" onerror="this.style.display='none'">
+      ${x.bare ? "" : `<img src="${esc(dumpPhoto(x))}" alt="Aerial photo of ${esc(x.n)}" loading="lazy" style="display:block;width:100%;height:130px;object-fit:cover;background:#dfe5ee" onerror="this.style.display='none'">`}
       <div style="padding:10px 12px">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><b style="font-size:17px">${esc(x.n)}</b>${km != null ? `<small style="white-space:nowrap;color:#6b7385">${km < 10 ? km.toFixed(1) : Math.round(km)} km</small>` : ""}</div>
         <div style="color:#3c4043;margin:2px 0 6px">${esc(x.a)}</div>
-        <div style="font-size:14px;line-height:1.45">${x.h.map(t => `🕒 ${esc(t)}`).join("<br>")}</div>
+        ${x.h.length ? `<div style="font-size:14px;line-height:1.45">${x.h.map(t => `🕒 ${esc(t)}`).join("<br>")}</div>` : ""}
         ${x.w ? `<div style="font-size:13px;color:#b06000;margin-top:4px">⚠️ ${esc(x.w)}</div>` : ""}
         <div style="display:flex;gap:8px;margin-top:10px">
           <a class="btn" href="${esc(dumpDrive(x))}" target="_blank" rel="noopener" style="flex:1;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
